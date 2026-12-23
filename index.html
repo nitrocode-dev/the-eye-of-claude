@@ -134,6 +134,7 @@ const sessions = new Map(), slots = Array(8).fill(null);   // shortcut: 8 eyes a
 const blocks = [];                                           // which chat fills each 16-row block
 
 // ---- data from the app -------------------------------------------------
+let terminalOnly = false;                                     // a setting in the Mac app
 let open = null;                                             // ids of open chats, null if unknown
 function openChats(ids) { open = ids && new Set(ids); show(); }
 function feed(path, backfill, raw) {
@@ -169,8 +170,9 @@ function chatAt(x, y) {
 const put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 function show() {
   const now = Date.now();
-  let live = [...sessions].filter(([, s]) => isAlive(s, now, open));
-  const newest = [...sessions].filter(([, s]) => s.last).sort((a, b) => b[1].last - a[1].last)[0];
+  const wanted = [...sessions].filter(([, s]) => !(terminalOnly && s.desktop));
+  let live = wanted.filter(([, s]) => isAlive(s, now, open));
+  const newest = wanted.filter(([, s]) => s.last).sort((a, b) => b[1].last - a[1].last)[0];
   if (!newest) return;
   if (!live.length && !open) live = [newest];               // cannot tell what is open: the last eye never closes
   for (const [p, s] of sessions) if (s.last && now - s.last > 9e5 && p !== newest[0] && !live.some(([q]) => q === p)) sessions.delete(p);

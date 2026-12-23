@@ -290,8 +290,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         applyTheme()
     }
 
+    @objc func toggleDesktop() {
+        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "terminalOnly"), forKey: "terminalOnly")
+        applyDesktop()
+    }
+
+    func applyDesktop() { web.evaluateJavaScript("terminalOnly = \(UserDefaults.standard.bool(forKey: "terminalOnly")); show()") }
+
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleLight) { item.state = UserDefaults.standard.bool(forKey: "light") ? .on : .off }
+        if item.action == #selector(toggleDesktop) { item.state = UserDefaults.standard.bool(forKey: "terminalOnly") ? .off : .on }
         if item.action == #selector(toggleLogin) { item.state = SMAppService.mainApp.status == .enabled ? .on : .off }
         return true
     }
@@ -311,6 +319,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
     func webView(_ w: WKWebView, didFinish nav: WKNavigation!) {
         applyTheme()
+        applyDesktop()
         w.isHidden = false
         guard timer == nil else { return }
         follower.onLines = { path, backfill, lines in
@@ -348,6 +357,7 @@ app.setActivationPolicy(.regular)
 let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
 sub.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
 sub.addItem(withTitle: "Light Mode", action: #selector(App.toggleLight), keyEquivalent: "l")
+sub.addItem(withTitle: "Show Desktop App Chats", action: #selector(App.toggleDesktop), keyEquivalent: "")
 sub.addItem(withTitle: "Start at Login", action: #selector(App.toggleLogin), keyEquivalent: "")
 sub.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 sub.addItem(withTitle: "Quit The Eye Of Claude", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

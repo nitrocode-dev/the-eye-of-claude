@@ -16,6 +16,8 @@ say('user', [{ type: 'text', text: '[Request interrupted by user]' }]); assert.e
 applyEvent(s, { type: 'ai-title', aiTitle: 'T' }); assert.equal(s.title, 'T');
 applyEvent(s, { type: 'custom-title', customTitle: 'Mine' }); applyEvent(s, { type: 'ai-title', aiTitle: 'T' }); assert.equal(s.title, 'Mine');
 assert.deepEqual(applyEvent(s, { type: 'mode' }), []);
+const k = {}; applyEvent(k, { type: 'user', entrypoint: 'claude-desktop' }); assert.equal(k.desktop, true);
+applyEvent(k, { type: 'user', entrypoint: 'cli' }); assert.equal(k.desktop, false);   // carried on in a terminal
 const h = { helper: true, mood: 'think' };
 applyEvent(h, { type: 'finished' }); assert.equal(h.say, 'It has finished');
 applyEvent(h, { type: 'assistant', message: { content: [{ type: 'thinking', thinking: '' }] } }); assert.equal(h.mood, 'think');  // resumed

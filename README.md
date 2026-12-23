@@ -64,7 +64,7 @@ It does put whatever Claude reads or writes on screen, including any passwords o
 
 ## Good to know
 
-- Works with Claude Code in a terminal and in the Code tab of the Claude desktop app. Normal Claude chats and Cowork do not save logs it can read, so they get no eye.
+- Works with Claude Code in a terminal and in the Code tab of the Claude desktop app. Normal Claude chats and Cowork do not save logs it can read, so they get no eye. On a Mac you can turn off eyes for desktop app chats with **Show Desktop App Chats** in the app's menu.
 - Code shows up just after Claude writes it, because Claude Code saves each step once it is finished.
 - The logs do not say when Claude is waiting for a permission, so the eye keeps saying it is running a command.
 - The log format is not documented, so a Claude Code update could break things. The parsing is all in `events.js`; `node check.js` runs its tests.

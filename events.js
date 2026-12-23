@@ -54,6 +54,7 @@ function applyEvent(s, d) {
   if (d.type === 'ai-title') { if (!s.named) s.title = d.aiTitle; return []; }
   if (d.type === 'custom-title') { s.named = !!d.customTitle; if (s.named) s.title = d.customTitle; return []; }   // a name you gave it wins
   if (d.type === 'finished') { if (s.mood !== 'wait') Object.assign(s, { say: 'It has finished', detail: '', mood: 'wait' }); return []; }
+  if (d.entrypoint) s.desktop = d.entrypoint === 'claude-desktop';
   if (d.isMeta || !d.message || (d.type !== 'user' && d.type !== 'assistant')) return [];
   s.pending ||= new Map();
   if (d.type === 'assistant' && d.message.model && d.message.model !== '<synthetic>') {
