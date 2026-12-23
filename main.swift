@@ -1,0 +1,184 @@
+import Cocoa
+import WebKit
+
+/// Follows every live Claude Code session log. Reads only; sends nothing anywhere.
+final class LogFollower {
+    private let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+    private var offsets: [URL: UInt64] = [:]
+    private var lastScan = Date.distantPast
+    private var helperInfo: [URL: Data] = [:]
+    var onLines: ((String, Bool, [String]) -> Void)?
+    /// The status bar plugin saves what Claude Code tells it here, usage limits included.
+    private var usageFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/claude-statusbar/last_stdin.json")
+    private var lastUsage = Data()
+    var onUsage: ((String, Double) -> Void)?
+
+    func tick() {
+        if Date().timeIntervalSince(lastScan) > 2 { lastScan = Date(); scan(); readUsage() }
+        for url in offsets.keys { read(url, backfill: false) }
+    }
+
+    private func readUsage() {
+        guard let data = try? Data(contentsOf: usageFile), data != lastUsage,
+              let when = try? usageFile.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return }
+        lastUsage = data
+        usageFile.removeAllCachedResourceValues()
+        onUsage?(String(decoding: data, as: UTF8.self), when.timeIntervalSince1970 * 1000)
+    }
+
+    private func scan() {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys)) else { return }
+        var found: [(URL, Date)] = []
+        for case let u as URL in e where u.pathExtension == "jsonl" {
+            if let m = try? u.resourceValues(forKeys: keys).contentModificationDate { found.append((u, m)) }
+        }
+        found.sort { $0.1 < $1.1 }
+        let live = found.filter { $0.1.timeIntervalSinceNow > -600 }
+        let follow = live.isEmpty ? found.suffix(1) : live[...]
+        for (u, _) in follow where offsets[u] == nil {
+            let size = (try? FileHandle(forReadingFrom: u).seekToEnd()) ?? 0
+            // Far enough back to get past screenshots, which are single lines of 1 MB or more.
+            offsets[u] = size > 8_000_000 ? size - 8_000_000 : 0
+            read(u, backfill: true)
+        }
+        let keep = Set(follow.map { $0.0 })
+        offsets = offsets.filter { keep.contains($0.key) }
+        helperInfo = helperInfo.filter { keep.contains($0.key) }
+        for u in keep where u.path.contains("/subagents/") { readHelperInfo(u) }
+    }
+
+    /// A helper's name and whether it is done live in a small file beside its log.
+    private func readHelperInfo(_ log: URL) {
+        guard let data = try? Data(contentsOf: log.deletingPathExtension().appendingPathExtension("meta.json")),
+              data != helperInfo[log], let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        helperInfo[log] = data
+        var events: [[String: String]] = []
+        if let name = info["description"] as? String { events.append(["type": "ai-title", "aiTitle": name]) }
+        if info["finished"] as? Bool == true { events.append(["type": "finished"]) }
+        onLines?(log.path, true, events.compactMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) })
+    }
+
+    private func read(_ url: URL, backfill: Bool) {
+        guard let h = try? FileHandle(forReadingFrom: url), let size = try? h.seekToEnd(), let from = offsets[url] else { return }
+        defer { try? h.close() }
+        if size < from { offsets[url] = size; return }
+        guard size > from, (try? h.seek(toOffset: from)) != nil, let data = try? h.readToEnd(),
+              let end = data.lastIndex(of: 10) else { return }   // wait for a whole line
+        offsets[url] = from + UInt64(end) + 1
+        // A backfill that starts mid-line yields one broken line; the page skips it.
+        let lines = data[..<end].split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+        onLines?(url.path, backfill, lines)
+    }
+}
+
+/// The page covers the title bar and has nothing to click, so a drag anywhere moves the window.
+final class DragWebView: WKWebView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 && event.locationInWindow.y > bounds.height - 30 { window?.performZoom(nil) }
+        else { window?.performDrag(with: event) }
+    }
+}
+
+final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
+    var window: NSWindow!
+    var web: WKWebView!
+    let follower = LogFollower()
+    let queue = DispatchQueue(label: "logs", qos: .utility)
+    var timer: DispatchSourceTimer?
+    let themeButton = NSButton(frame: NSRect(x: 0, y: 0, width: 40, height: 28))
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+        window.title = "Claude Watcher"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.minSize = NSSize(width: 640, height: 460)
+        window.collectionBehavior = .fullScreenPrimary
+        window.isReleasedWhenClosed = false
+        web = DragWebView(frame: .zero)
+        web.navigationDelegate = self
+        web.isHidden = true   // until the page knows its colours
+        window.contentView = web
+        themeButton.isBordered = false
+        themeButton.target = self
+        themeButton.action = #selector(toggleLight)
+        let corner = NSTitlebarAccessoryViewController()
+        corner.view = themeButton
+        corner.layoutAttribute = .right
+        window.addTitlebarAccessoryViewController(corner)
+        applyTheme()
+        window.center()
+        window.setFrameAutosaveName("main")
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        let page = Bundle.main.url(forResource: "index", withExtension: "html")!
+        web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+    }
+
+    @objc func toggleLight() {
+        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "light"), forKey: "light")
+        applyTheme()
+    }
+
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleLight) { item.state = UserDefaults.standard.bool(forKey: "light") ? .on : .off }
+        return true
+    }
+
+    func applyTheme() {
+        let light = UserDefaults.standard.bool(forKey: "light")
+        let paper = light ? NSColor(srgbRed: 0.937, green: 0.902, blue: 0.847, alpha: 1) : .black
+        window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+        window.backgroundColor = paper
+        web.underPageBackgroundColor = paper
+        let label = light ? "Switch to dark mode" : "Switch to light mode"
+        themeButton.image = NSImage(systemSymbolName: light ? "moon.fill" : "sun.max.fill", accessibilityDescription: label)
+        themeButton.contentTintColor = light ? NSColor(srgbRed: 0.48, green: 0.27, blue: 0.22, alpha: 1) : NSColor(srgbRed: 0.91, green: 0.86, blue: 0.80, alpha: 1)
+        themeButton.toolTip = label
+        web.evaluateJavaScript("document.documentElement.dataset.theme = '\(light ? "light" : "dark")'")
+    }
+
+    func webView(_ w: WKWebView, didFinish nav: WKNavigation!) {
+        applyTheme()
+        w.isHidden = false
+        guard timer == nil else { return }
+        follower.onLines = { path, backfill, lines in
+            DispatchQueue.main.async {
+                w.callAsyncJavaScript("feed(path, backfill, lines)",
+                                      arguments: ["path": path, "backfill": backfill, "lines": lines],
+                                      in: nil, in: .page) { if case .failure(let e) = $0 { NSLog("feed: \(e)") } }
+            }
+        }
+        follower.onUsage = { json, when in
+            DispatchQueue.main.async {
+                w.callAsyncJavaScript("usage(json, when)", arguments: ["json": json, "when": when], in: nil, in: .page) { if case .failure(let e) = $0 { NSLog("usage: \(e)") } }
+            }
+        }
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now(), repeating: 0.25, leeway: .milliseconds(50))
+        t.setEventHandler { [follower] in follower.tick() }
+        t.resume()
+        timer = t
+    }
+
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.reload() }
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+}
+
+let app = NSApplication.shared
+let delegate = App()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
+sub.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+sub.addItem(withTitle: "Light Mode", action: #selector(App.toggleLight), keyEquivalent: "l")
+sub.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+sub.addItem(withTitle: "Quit Claude Watcher", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+item.submenu = sub
+menu.addItem(item)
+app.mainMenu = menu
+app.run()

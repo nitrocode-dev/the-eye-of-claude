@@ -1,0 +1,74 @@
+// Turns one Claude Code log line into what the window should say and show.
+const base = p => String(p || '').split('/').pop();
+const lines = (kind, s) => String(s ?? '')
+  .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split('\n')
+  .map(t => t.replace(/\t/g, '  ').replace(/[\x00-\x1f]/g, '').slice(0, 200))
+  .filter(t => t.trim()).slice(0, 300).map(t => [kind, t]);
+
+function describeTool(name, i = {}) {
+  switch (name) {
+    case 'Bash': return ['It is running a command', i.description || i.command, 'work', lines('code', i.command)];
+    case 'Read': return ['It is reading', base(i.file_path), 'read', lines('code', i.file_path)];
+    case 'Write': return ['It is writing', base(i.file_path), 'work', lines('code', i.content)];
+    case 'Edit': return ['It is changing', base(i.file_path), 'work', [...lines('cut', i.old_string), ...lines('code', i.new_string)]];
+    case 'Grep': case 'Glob': case 'ToolSearch':
+      return ['It is searching', i.pattern || i.query, 'read', lines('code', i.pattern || i.query)];
+    case 'WebSearch': case 'WebFetch': return ['It is out on the web', i.query || i.url, 'read', lines('code', i.query || i.url)];
+    case 'Agent': case 'Task': return ['It has called for help', i.description, 'work', lines('code', i.prompt)];
+    case 'AskUserQuestion': return ['It has a question for you', i.questions?.[0]?.question, 'wait', []];
+  }
+  const [, server, tool] = name.match(/^mcp__(.+?)__(.+)$/) || [, '', name];
+  return ['It is using ' + (server ? server.replace(/^claude_ai_/, '').replace(/_/g, ' ') : 'a tool'),
+    tool.replace(/_/g, ' '), 'work', lines('code', JSON.stringify(i, null, 2).replace(/\\n/g, '\n'))];
+}
+
+// 'claude-opus-5-6' -> 'Opus 5.6'
+function modelName(id) {
+  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/);
+  return m ? m[1][0].toUpperCase() + m[1].slice(1) + ' ' + m[2] + (m[3] ? '.' + m[3] : '') : id.replace(/^claude-/, '');
+}
+
+// Open chats take turns reporting usage and an idle one repeats an old number, so within one window the highest wins.
+function newerLimit(cur, next) {
+  if (typeof next?.used_percentage !== 'number' || !next.resets_at) return cur;
+  if (!cur || next.resets_at > cur.resets_at + 300) return next;
+  return next.resets_at > cur.resets_at - 300 && next.used_percentage > cur.used_percentage ? next : cur;
+}
+
+// Updates session state `s` in place and returns the lines to stream.
+function applyEvent(s, d) {
+  if (d.type === 'ai-title') { s.title = d.aiTitle; return []; }
+  if (d.type === 'finished') { if (s.mood !== 'wait') Object.assign(s, { say: 'It has finished', detail: '', mood: 'wait' }); return []; }
+  if (d.isMeta || !d.message || (d.type !== 'user' && d.type !== 'assistant')) return [];
+  s.pending ||= new Map();
+  if (d.type === 'assistant' && d.message.model && d.message.model !== '<synthetic>') {
+    s.model = modelName(d.message.model); s.effort = d.perTurnEffort || d.effort || '';
+  }
+  const set = (say, detail, mood) => Object.assign(s, { say, detail: String(detail || ''), mood, since: Date.parse(d.timestamp) || Date.now() });
+  const c = d.message.content, out = [];
+  for (const b of typeof c === 'string' ? [{ type: 'text', text: c }] : c || []) {
+    if (b.type === 'tool_use') {
+      const [say, detail, mood, code] = describeTool(b.name, b.input);
+      s.pending.set(b.id, [say, detail, mood]);
+      set(say, detail, mood); out.push(...code);
+    } else if (b.type === 'tool_result') {
+      s.pending.delete(b.tool_use_id);
+      const left = [...s.pending.values()].pop();
+      left ? set(...left) : set('It is thinking', '', 'think');
+      const r = b.content;
+      out.push(...lines('out', typeof r === 'string' ? r : (r || []).map(x => x.text || '').join('\n')));
+    } else if (b.type === 'thinking') {
+      set('It is thinking', '', 'think'); out.push(...lines('out', b.thinking));
+    } else if (b.type === 'text' && d.type === 'user') {
+      s.pending.clear();
+      if (b.text.startsWith('[Request interrupted')) set('You stopped it', 'It is waiting for you', 'wait');
+      else { set('It heard you', b.text.slice(0, 160), 'think'); out.push(...lines('code', b.text)); }
+    } else if (b.type === 'text') {
+      const more = d.message.stop_reason === 'tool_use' || !d.message.stop_reason;
+      more ? set('It is speaking', b.text.slice(0, 160), 'think') : set(s.helper ? 'It has finished' : 'It is waiting for you', '', 'wait');
+      out.push(...lines('code', b.text));
+    }
+  }
+  return out;
+}
+if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit };
