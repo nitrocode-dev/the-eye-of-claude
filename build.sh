@@ -15,6 +15,7 @@ if [[ -f icon.png ]]; then
   done
   iconutil -c icns "$S" -o "$APP/Contents/Resources/AppIcon.icns"
 fi
+# To ship an update: raise the version below, then publish a GitHub release tagged v<version>.
 cat > "$APP/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -24,7 +25,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>ClaudeWatcher</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 P

@@ -7,6 +7,7 @@ A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-
 - **The eye shows the mood.** It scans while reading, darts around while working, drifts up while thinking, and stares straight at you when it is waiting for you.
 - **Under each eye:** the chat's name, what it is doing, how long it has been at it, the model and effort, and the code typing itself out.
 - **Along the top:** how much of your 5 hour and weekly limits you have used (see below).
+- **Start at Login** is in the app's menu, off until you turn it on.
 - **Light mode** with the button in the top right corner, or Cmd+L. It does not help.
 
 | One chat | Light mode |
@@ -15,7 +16,7 @@ A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-
 
 ## Install
 
-You need a Mac and Apple's command line tools (`xcode-select --install`).
+You need macOS 13 or newer and Apple's command line tools (`xcode-select --install`).
 
 ```sh
 git clone https://github.com/nitrocode-dev/the-watcher.git
@@ -25,13 +26,19 @@ cd the-watcher
 
 That builds the app and puts it in your Applications folder as **Claude Watcher**, replacing any older copy. It has only been tried on one Apple silicon Mac running macOS 26.
 
+## Updates
+
+Each time it opens, the app asks GitHub whether there is a newer release. If there is, an "Update" button appears at the top right and takes you to the release page. To update, run `git pull && ./build.sh` in the folder you cloned.
+
 ## Usage bars
 
 The usage bars read `~/.cache/claude-statusbar/last_stdin.json`, a file saved by the `claude-statusbar` status line (`cs`). Without it, everything else still works and the bars stay hidden.
 
 ## Privacy
 
-The app only reads files on your Mac: the chat logs in `~/.claude/projects` and the usage file above. It sends nothing anywhere. It does put whatever Claude reads or writes on screen, including any passwords or keys, so think before you share your screen.
+The app only reads files on your Mac: the chat logs in `~/.claude/projects` and the usage file above. None of it leaves your Mac. The only time the app goes online is the update check, a plain request to GitHub that says nothing about you or your chats.
+
+It does put whatever Claude reads or writes on screen, including any passwords or keys, so think before you share your screen.
 
 ## Good to know
 
@@ -41,3 +48,7 @@ The app only reads files on your Mac: the chat logs in `~/.claude/projects` and 
 - At most 8 eyes at once.
 
 An unofficial fan project, not made or endorsed by Anthropic.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

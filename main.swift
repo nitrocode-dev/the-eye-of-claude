@@ -1,5 +1,8 @@
 import Cocoa
+import ServiceManagement
 import WebKit
+
+let repo = "nitrocode-dev/the-watcher"
 
 /// Follows every live Claude Code session log. Reads only; sends nothing anywhere.
 final class LogFollower {
@@ -117,6 +120,52 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let page = Bundle.main.url(forResource: "index", withExtension: "html")!
         web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        checkForUpdate()
+    }
+
+    /// Asks GitHub once per launch for the newest release. Offline or no answer: stays quiet until next time.
+    func checkForUpdate() {
+        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            guard let data, let release = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tag = release["tag_name"] as? String,
+                  let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return }
+            let newest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+            guard newest.compare(mine, options: .numeric) == .orderedDescending else { return }
+            DispatchQueue.main.async { self.offerUpdate(newest) }
+        }.resume()
+    }
+
+    func offerUpdate(_ version: String) {
+        let button = NSButton(title: "", target: self, action: #selector(openRelease))
+        button.attributedTitle = NSAttributedString(string: "Update to \(version)", attributes: [
+            .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 11, weight: .semibold)])
+        button.toolTip = "Open the download page on GitHub"
+        button.isBordered = false
+        button.wantsLayer = true   // solid, so it reads over the moving code
+        button.layer?.backgroundColor = NSColor(srgbRed: 0.72, green: 0.09, blue: 0.05, alpha: 1).cgColor
+        button.layer?.cornerRadius = 4
+        let width = button.attributedTitle.size().width + 18
+        button.frame = NSRect(x: 0, y: 5, width: width, height: 18)
+        let holder = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 28))
+        holder.addSubview(button)
+        let corner = NSTitlebarAccessoryViewController()
+        corner.view = holder
+        corner.layoutAttribute = .right
+        window.addTitlebarAccessoryViewController(corner)
+    }
+
+    @objc func openRelease() { NSWorkspace.shared.open(URL(string: "https://github.com/\(repo)/releases/latest")!) }
+
+    @objc func toggleLogin() {
+        let login = SMAppService.mainApp
+        do {
+            if login.status == .enabled { try login.unregister() } else { try login.register() }
+        } catch {
+            if login.status != .requiresApproval { NSAlert(error: error).runModal() }
+        }
+        if login.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }   // turned off there by the user
     }
 
     @objc func toggleLight() {
@@ -126,6 +175,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleLight) { item.state = UserDefaults.standard.bool(forKey: "light") ? .on : .off }
+        if item.action == #selector(toggleLogin) { item.state = SMAppService.mainApp.status == .enabled ? .on : .off }
         return true
     }
 
@@ -176,6 +226,7 @@ app.setActivationPolicy(.regular)
 let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
 sub.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
 sub.addItem(withTitle: "Light Mode", action: #selector(App.toggleLight), keyEquivalent: "l")
+sub.addItem(withTitle: "Start at Login", action: #selector(App.toggleLogin), keyEquivalent: "")
 sub.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 sub.addItem(withTitle: "Quit Claude Watcher", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 item.submenu = sub
