@@ -6,6 +6,7 @@
   * { margin:0; box-sizing:border-box }
   html,body { height:100%; background:var(--bg); color:var(--bone); overflow:hidden; font:12px/1.5 Menlo,monospace; cursor:default; -webkit-user-select:none }
   canvas { position:fixed; inset:0; width:100%; height:100% }
+  #eyes li, #solo.live div { cursor:pointer }
   #eyes { list-style:none; padding:0 }
   #eyes li { position:fixed; left:0; top:0; padding:2px 8px; text-align:center; white-space:nowrap; line-height:1.4; color:var(--rust); background:var(--bg); box-shadow:0 6px 10px 3px var(--bg) }
   #eyes b { display:block; font-weight:400; color:var(--bone) } #eyes b, #eyes span { overflow:hidden; text-overflow:ellipsis } #eyes span { display:block }
@@ -46,7 +47,9 @@
 <script src="events.js"></script>
 <script id="fs" type="x">
 precision highp float;
-uniform vec2 R, cell; uniform float T, light; uniform sampler2D txt, font;
+uniform vec2 R, cell; uniform float T, light, N, J;   // N: slots in use, J: strongest jolt
+uniform sampler2D txt, font;
+uniform float red[8];      // how bloodshot
 uniform vec4 A[8], B[8];   // A: centre x,y, size, open   B: gaze x,y, pupil, jolt
 float h(float n){ return fract(sin(n*127.1)*43758.5453); }
 float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -61,14 +64,16 @@ void main(){
   vec2 q=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y);
   float band=floor(q.y/(cell.y*2.))+floor(T*14.)*7.;
   float tear=0.;
-  for(int i=0;i<8;i++) if(A[i].z>0.){ vec2 c=(q-A[i].xy)/A[i].z; tear+=B[i].w*exp(-dot(c,c)*1.4); }
-  q.x+=min(tear,1.)*step(.72,h(band))*(h(band+3.)-.5)*cell.x*22.;
-  vec4 a0=vec4(0,0,1,0), b0=vec4(0); float slot=0., near=1e9;
-  for(int i=0;i<8;i++) if(A[i].z>0.){
+  if(J>.0005&&h(band)>=.72){
+    for(int i=0;i<8;i++){ if(float(i)>=N) break; if(A[i].z>0.){ vec2 c=(q-A[i].xy)/A[i].z; tear+=B[i].w*exp(-dot(c,c)*1.4); } }
+    q.x+=min(tear,1.)*(h(band+3.)-.5)*cell.x*22.; }
+  vec4 a0=vec4(0,0,1,0), b0=vec4(0); float slot=0., near=1e9, sore=0.;
+  for(int i=0;i<8;i++){ if(float(i)>=N) break; if(A[i].z<=0.) continue;
     vec2 c=(q-A[i].xy)/A[i].z; c.y+=c.x*.05;
+    if(length(vec2(max(abs(c.x)-1.,0.),max(max(-A[i].w*.46-c.y,c.y-A[i].w*.33),0.)))*A[i].z>near) continue;   // its box is already farther
     float k=max(1.-c.x*c.x,0.), g=max(-A[i].w*.46*pow(k,.8)-c.y,c.y-A[i].w*.33*pow(k,1.05));
     g=length(vec2(max(abs(c.x)-1.,0.),max(g,0.)))*A[i].z;
-    if(g<near){ near=g; a0=A[i]; b0=B[i]; slot=float(i); } }
+    if(g<near){ near=g; a0=A[i]; b0=B[i]; sore=red[i]; slot=float(i); } }
   float S=a0.z, open=a0.w, dil=b0.z, row=floor(q.y/cell.y), heat, hi; vec2 gaze=b0.xy;
   vec2 p=(q-a0.xy)/S; p.y+=p.x*.05; if(near>1e8) p=vec2(9.);
   
@@ -80,8 +85,11 @@ void main(){
   float t=glyph(vec2(q.x/cell.x+T*(h(row)-.5)*16.+h(row)*200.,ty),heat);
   vec3 blood=vec3(.90,.13,.07), bone=vec3(.93,.86,.77);
   // the dark around it: code crawling through skin
-  float crease=exp(-pow((p.y-up+.10+.05*k)*20.,2.))+.6*exp(-pow((p.y-lo-.09)*18.,2.));
-  float skin=.16+.38*noise(p*vec2(2.2,3.)+T*.05)+.8*exp(-edge*7.)*smoothstep(0.,.06,open);
+  // the costly parts below only run for pixels where they show
+  float crease=0., skin=0.;
+  if(t>0.&&!in_){
+  crease=exp(-pow((p.y-up+.10+.05*k)*20.,2.))+.6*exp(-pow((p.y-lo-.09)*18.,2.));
+  skin=.16+.38*noise(p*vec2(2.2,3.)+T*.05)+.8*exp(-edge*7.)*smoothstep(0.,.06,open); }
   vec3 col=blood*t*skin*(1.-.75*min(crease,1.)*step(abs(p.x),1.));
   col+=bone*t*heat*.75;
   // light mode: dried blood on bone-coloured paper, bruised around the lids
@@ -94,23 +102,28 @@ void main(){
   // the eye
   if(in_){
     float shade=smoothstep(0.,.24,d)*(1.-.55*p.x*p.x);
-    vec2 w=p*5.+noise(p*7.)*1.6; float v=pow(1.-abs(noise(w)*2.-1.),9.);
     vec2 ip=p-gaze; float r=length(ip), a=atan(ip.y,ip.x);
-    vec3 e=(bone*(.10+.75*t)*shade)*mix(1.,.55,v)+blood*v*(.35+.8*t)*smoothstep(.25,.9,r);
+    vec3 e=vec3(0.), ic=vec3(0.);
+    if(r>.32){
+    vec2 w=p*5.+noise(p*7.)*1.6; float v=pow(1.-abs(noise(w)*2.-1.),mix(9.,2.5,sore));
+    e=(bone*(.10+.75*t)*shade)*mix(1.,.55,v)+blood*v*(.35+.8*t)*smoothstep(.25,.9,r);
     if(light>.5) e=mix(mix(vec3(1.,.985,.96)*mix(vec3(.62,.42,.38),vec3(1.),shade),ink,t*.72),blood*.8,v*.85*smoothstep(.25,.9,r));
+    e=mix(e,light>.5?e*vec3(1.,.38,.32):blood*((.20+.95*t)*shade+.9*v),sore*.85); }
     float ir=smoothstep(.335,.32,r);
+    if(r<.335){
     float rw=cell.y/S, ring=floor(r/rw), n=floor(6.2832*(ring+.5)*cell.y/cell.x/1.05);
     float g=glyph(vec2(a/6.2832*n+T*(mod(ring,2.)*2.-1.)*(1.+3.*h(ring)),slot*16.+mod(-r/rw,16.)),hi);
     float fib=noise(normalize(ip+1e-5)*11.+r*4.);
-    vec3 ic=mix(vec3(1.,.42,.08),blood*.8,smoothstep(.08,.32,r))*(.13+.45*fib*fib+1.05*g)*(1.-.8*smoothstep(.26,.335,r));
+    ic=mix(vec3(1.,.42,.08),blood*.8,smoothstep(.08,.32,r))*(.13+.45*fib*fib+1.05*g)*(1.-.8*smoothstep(.26,.335,r));
     ic*=.35+.65*smoothstep(0.,.16,d);
     float pe=length(ip/vec2(mix(.026,.16,dil),mix(.29,.18,dil)));
     ic+=blood*.7*exp(-max(pe-1.,0.)*5.);
-    ic*=smoothstep(1.,1.12,pe);
+    ic*=smoothstep(1.,1.12,pe); }
     col=mix(e,ic,ir);
     float gl=length((ip-vec2(-.10,-.12))/vec2(.045,.03)); col+=bone*.85*smoothstep(1.,.4,gl);
   }
-  float rim=exp(-abs(d)*46.)*smoothstep(0.,.06,open)*step(.0,k)*smoothstep(0.,.12,k)*(.5+.5*noise(p*30.));
+  float rim=0.;
+  if(k>0.&&abs(d)<.2) rim=exp(-abs(d)*46.)*smoothstep(0.,.06,open)*step(.0,k)*smoothstep(0.,.12,k)*(.5+.5*noise(p*30.));
   col=light>.5?mix(col,stain,min(rim*1.3,1.)):col+blood*.55*rim;
   gl_FragColor=vec4(col*(1.-mix(.45,.18,light)*smoothstep(.6,1.5,length((q/R-.5)*2.))),1.);
 }
@@ -129,8 +142,9 @@ function feed(path, backfill, raw) {
   const s = sessions.get(path), out = [];
   for (const l of raw) {
     let d; try { d = JSON.parse(l); } catch { continue; }  // first backfilled line may be cut in half
-    const before = s.since;
+    const before = s.since, fails = s.fails;
     out.push(...applyEvent(s, d));
+    if (s.fails !== fails && !backfill) { const e = slots.find(e => e?.path === path); if (e) e.sore = 1; }   // bloodshot, fades over 10 seconds
     if (s.since !== before) s.last = s.since;
   }
   if (!s.last) return;
@@ -143,6 +157,13 @@ function feed(path, backfill, raw) {
     e.queue.push(...out); if (e.queue.length > 400) e.queue.splice(0, e.queue.length - 400);
   }
   show();
+}
+
+// Which chat's text is at this point? The app asks when the window is clicked; a helper answers with its parent chat.
+function chatAt(x, y) {
+  const el = document.elementFromPoint(x, y), li = el?.closest('#eyes li');
+  const e = li ? slots.find(e => e?.el === li) : el?.closest('#solo div') && slots.find(Boolean);
+  return sessions.get(e?.path)?.id || null;
 }
 
 const put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
@@ -163,7 +184,7 @@ function show() {
     const el = document.createElement('li'); el.innerHTML = '<b></b><span></span><div class="meta"><time></time><span></span></div>'; $('eyes').append(el);
     const pane = document.createElement('div'), stream = document.createElement('div');
     pane.className = 'pane'; stream.className = 'stream'; pane.append(stream); $('panes').append(pane);
-    slots[i] = { path: p, el, pane, stream, queue: [...sessions.get(p).recent], cur: null, typed: 0, open: 0, dil: .5, gx: 0, gy: 0, jolt: 0, blink: 2 + Math.random() * 5, t: Math.random() * 50 };
+    slots[i] = { path: p, el, pane, stream, queue: [...sessions.get(p).recent], cur: null, typed: 0, open: 0, dil: .5, gx: 0, gy: 0, jolt: 0, sore: 0, blink: 2 + Math.random() * 5, t: Math.random() * 50 };
     place();
   }
   const used = slots.filter(Boolean);
@@ -172,7 +193,7 @@ function show() {
     if (blocks[i] !== p) { blocks[i] = p; for (let r = 0; r < 16; r++) putRow(pick(p), 0, p, i, r); }
   });
   put($('more'), hidden ? hidden + ' more hidden' : '');
-  $('solo').hidden = used.length > 1;
+  $('solo').hidden = used.length > 1; $('solo').classList.toggle('live', used.length === 1);
   if (!used.length) { put($('say'), 'It is asleep'); put($('detail'), 'No Claude chats are open'); put($('clock'), ''); put($('model'), ''); }
   for (const e of used) {
     e.pane.style.opacity = e.closing ? 0 : 1;
@@ -255,7 +276,7 @@ function type(e, dt) {
 }
 
 // ---- the eye -----------------------------------------------------------
-const cv = $('c'), gl = cv.getContext('webgl', { antialias: false, powerPreference: 'low-power' });
+const cv = $('c'), gl = cv.getContext('webgl', { alpha: false, depth: false, antialias: false, powerPreference: 'low-power' });
 const grid = new Uint8Array(256 * 128 * 2);          // per cell: character, glow
 const pick = path => { let c = sessions.get(path)?.corpus;
   if (!c?.length) c = [...sessions.values()].find(s => s.corpus.length)?.corpus || [];   // nothing said yet: borrow
@@ -277,7 +298,7 @@ gl.linkProgram(pr); gl.useProgram(pr);
 gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 gl.enableVertexAttribArray(0); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
-const U = n => gl.getUniformLocation(pr, n), u = Object.fromEntries(['R', 'cell', 'T', 'light', 'A', 'B', 'txt', 'font'].map(n => [n, U(n)]));
+const U = n => gl.getUniformLocation(pr, n), u = Object.fromEntries(['R', 'cell', 'T', 'light', 'N', 'J', 'red', 'A', 'B', 'txt', 'font'].map(n => [n, U(n)]));
 const tex = (unit, f) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f);
   for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); };
@@ -289,12 +310,13 @@ tex(1, gl.LINEAR);
 tex(0, gl.NEAREST); gl.uniform1i(u.txt, 0); gl.uniform1i(u.font, 1);
 
 const looks = {   // open, pupil width, where it looks
-  wait:  [1.0, .75, () => [0, 0]],                                            // straight at you
+  wait:  [1.0, .75, t => { const i = Math.floor(t / 1.3); return i % 3 ? [Math.sin(i * 12.9) * .36, Math.sin(i * 7.3) * .11] : [0, 0]; }],   // around the screen, then back at you
   think: [.72, .35, t => [Math.sin(t * .5) * .22, -.10 + Math.sin(t * .8) * .03]],
   read:  [.85, .15, t => [((t * .55) % 1) * .6 - .3, .04]],                    // scanning lines
   work:  [.95, .02, t => { const i = Math.floor(t * 1.4); return [Math.sin(i * 12.9) * .32, Math.sin(i * 7.3) * .09]; }],
   sleep: [.10, .5, () => [0, .1]] };
-const A = new Float32Array(32), B = new Float32Array(32);
+const A = new Float32Array(32), B = new Float32Array(32), red = new Float32Array(8);
+let tired = 0;
 let prev = performance.now(), T = 0, swap = 0;
 function frame(ms) {
   requestAnimationFrame(frame);
@@ -303,24 +325,25 @@ function frame(ms) {
   if ((swap += dt * slow) > .05) { swap = 0; blocks.forEach((p, i) => { if (Math.random() < .5) putRow(pick(p), 0, p, i); }); }
   for (let i = 1; i < grid.length; i += 2) if (grid[i]) grid[i] = Math.max(0, grid[i] - dt * 200);
   const dpr = devicePixelRatio, ease = r => 1 - Math.exp(-dt * r);
+  tired += (tiredness(limits.five_hour, Date.now()) - tired) * ease(1);
   slots.forEach((e, i) => {
     if (!e) { A.fill(0, i * 4, i * 4 + 4); return; }
     type(e, dt);
     const [o, dl, at] = looks[sessions.get(e.path)?.look || 'sleep'], [x, y] = at(T + e.t);
     if ((e.blink -= dt) < 0) e.blink = 3 + Math.random() * 6;
-    const shut = e.closing || e.blink < .13;
-    e.open += ((shut ? 0 : o) - e.open) * ease(e.closing ? 4 : shut ? 40 : 9);
-    e.dil += (dl - e.dil) * ease(5); e.gx += (x - e.gx) * ease(14); e.gy += (y - e.gy) * ease(14); e.jolt *= Math.exp(-dt * 7);
+    const shut = e.closing || e.blink < .13 + tired * .35;   // tired eyes blink slower and hang half shut
+    e.open += ((shut ? 0 : o * (1 - tired * .45)) - e.open) * ease(e.closing ? 1.2 : shut ? 40 : 9);
+    e.dil += (dl - e.dil) * ease(5); e.gx += (x - e.gx) * ease(14); e.gy += (y - e.gy) * ease(14); e.jolt *= Math.exp(-dt * 7); e.sore = Math.max(0, e.sore - dt / 10);
     e.x += (e.tx - e.x) * ease(5); e.y += (e.ty - e.y) * ease(5); e.s += (e.S - e.s) * ease(5);
     if (e.closing && e.open < .01) { e.el.remove(); e.pane.remove(); slots[i] = null; place(); show(); return; }
     e.el.style.transform = `translate(${e.x}px,${e.y + e.s * .36}px) translateX(-50%)`;
-    A.set([e.x * dpr, e.y * dpr, e.s * dpr, e.open], i * 4); B.set([e.gx, e.gy, e.dil, e.jolt], i * 4);
+    A.set([e.x * dpr, e.y * dpr, e.s * dpr, e.open], i * 4); B.set([e.gx, e.gy, e.dil, e.jolt], i * 4); red[i] = Math.max(e.sore, tired * .7);
   });
   const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 256, 128, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, grid);
   gl.uniform2f(u.R, w, h); gl.uniform2f(u.cell, 7 * dpr, 12 * dpr);
-  gl.uniform1f(u.T, T); gl.uniform1f(u.light, document.documentElement.dataset.theme === 'light' ? 1 : 0); gl.uniform4fv(u.A, A); gl.uniform4fv(u.B, B);
+  gl.uniform1f(u.T, T); gl.uniform1f(u.light, document.documentElement.dataset.theme === 'light' ? 1 : 0); gl.uniform1f(u.N, slots.findLastIndex(Boolean) + 1); gl.uniform1f(u.J, Math.max(0, ...slots.map(e => e?.jolt || 0))); gl.uniform1fv(u.red, red); gl.uniform4fv(u.A, A); gl.uniform4fv(u.B, B);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 requestAnimationFrame(frame);

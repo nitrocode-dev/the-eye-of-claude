@@ -1,5 +1,5 @@
 // node check.js
-const assert = require('assert'), { applyEvent, modelName, newerLimit, isAlive } = require('./events.js');
+const assert = require('assert'), { applyEvent, modelName, newerLimit, isAlive, tiredness } = require('./events.js');
 const s = {}, say = (type, content, stop_reason) => applyEvent(s, { type, message: { content, stop_reason } });
 assert.deepEqual(say('assistant', [{ type: 'tool_use', id: 'a', name: 'Edit', input: { file_path: '/x/y.js', old_string: 'o', new_string: 'n' } }]), [['cut', 'o'], ['code', 'n']]);
 assert.equal(s.say + ' ' + s.detail, 'It is changing y.js');
@@ -36,4 +36,8 @@ const other = { id: 'z', last: 1e6, mood: 'work' };
 assert(isAlive(other, 1e6 + 5e4, none) && !isAlive(other, 1e6 + 7e4, none));
 assert(isAlive(other, 1e6 + 8e5, null) && !isAlive(other, 1e6 + 1e6, null));
 assert(!isAlive({ id: 'a', last: 0 }, 1, ids));
+const f = {}, result = (content, is_error) => applyEvent(f, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'q', is_error, content }] } });
+result('fine'); result("The user doesn't want to proceed with this tool use.", true); assert.equal(f.fails, undefined);
+result('Exit code 1', true); assert.equal(f.fails, 1);
+assert.deepEqual([lim(70, 10), lim(85, 10), lim(100, 10), lim(100, 1), undefined].map(l => tiredness(l, 5000)), [0, .5, 1, 0, 0]);
 console.log('ok');

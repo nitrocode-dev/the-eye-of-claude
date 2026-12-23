@@ -35,6 +35,11 @@ function newerLimit(cur, next) {
   return next.resets_at > cur.resets_at - 300 && next.used_percentage > cur.used_percentage ? next : cur;
 }
 
+// How worn out the eyes are: 0 up to 70% of the 5 hour limit, 1 at the limit, 0 again once it resets.
+function tiredness(limit, now) {
+  return limit && limit.resets_at * 1000 > now ? Math.min(Math.max((limit.used_percentage - 70) / 30, 0), 1) : 0;
+}
+
 // Should this chat or helper have an eye? `open` holds the ids of open chats, or is null if Claude Code does not say.
 function isAlive(s, now, open) {
   if (!s.last) return false;
@@ -64,8 +69,9 @@ function applyEvent(s, d) {
       s.pending.delete(b.tool_use_id);
       const left = [...s.pending.values()].pop();
       left ? set(...left) : set('It is thinking', '', 'think');
-      const r = b.content;
-      out.push(...lines('out', typeof r === 'string' ? r : (r || []).map(x => x.text || '').join('\n')));
+      const r = b.content, text = typeof r === 'string' ? r : (r || []).map(x => x.text || '').join('\n');
+      if (b.is_error && !text.startsWith("The user doesn't want")) s.fails = (s.fails || 0) + 1;   // you saying no is not a failure
+      out.push(...lines('out', text));
     } else if (b.type === 'thinking') {
       set('It is thinking', '', 'think'); out.push(...lines('out', b.thinking));
     } else if (b.type === 'text' && d.type === 'user') {
@@ -80,4 +86,4 @@ function applyEvent(s, d) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit, isAlive };
+if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit, isAlive, tiredness };

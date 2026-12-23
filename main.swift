@@ -97,12 +97,89 @@ final class LogFollower {
     }
 }
 
-/// The page covers the title bar and has nothing to click, so a drag anywhere moves the window.
+/// Brings the terminal window a chat runs in to the front.
+enum ChatWindow {
+    private static let scripts = [
+        "com.apple.Terminal": """
+            on run argv
+              tell application id "com.apple.Terminal"
+                repeat with w in windows
+                  try
+                    repeat with t in tabs of w
+                      if tty of t is item 1 of argv then
+                        set selected of t to true
+                        set miniaturized of w to false
+                        set frontmost of w to true
+                        return
+                      end if
+                    end repeat
+                  end try
+                end repeat
+              end tell
+            end run
+            """,
+        "com.googlecode.iterm2": """
+            on run argv
+              tell application id "com.googlecode.iterm2"
+                repeat with w in windows
+                  repeat with t in tabs of w
+                    repeat with s in sessions of t
+                      if tty of s is item 1 of argv then
+                        select w
+                        select t
+                        select s
+                        return
+                      end if
+                    end repeat
+                  end repeat
+                end repeat
+              end tell
+            end run
+            """]
+
+    private static func process(_ pid: pid_t) -> (parent: pid_t, tty: String?)? {
+        var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        return (info.kp_eproc.e_ppid, devname(info.kp_eproc.e_tdev, S_IFCHR).map { "/dev/" + String(cString: $0) })
+    }
+
+    static func show(_ id: String) {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/sessions")
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        let pids = files.compactMap { f -> pid_t? in
+            guard let data = try? Data(contentsOf: f), let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  info["sessionId"] as? String == id else { return nil }
+            return info["pid"] as? Int32
+        }
+        guard let chat = pids.first(where: { process($0) != nil }), let tty = process(chat)?.tty else { NSSound.beep(); return }
+        var pid = chat, owner: NSRunningApplication?
+        while owner == nil, pid > 1, let p = process(pid) {
+            pid = p.parent
+            if let a = NSRunningApplication(processIdentifier: pid), a.activationPolicy == .regular { owner = a }
+        }
+        guard let owner else { NSSound.beep(); return }   // for example inside tmux, which no window owns
+        // shortcut: other terminals only come forward as an app, add a script above to pick the exact window.
+        guard let script = scripts[owner.bundleIdentifier ?? ""] else { owner.activate(options: []); return }
+        let run = Process()
+        run.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        run.arguments = ["-e", script, tty]
+        run.terminationHandler = { _ in DispatchQueue.main.async { owner.activate(options: []) } }   // even if macOS was told not to allow the script
+        do { try run.run() } catch { owner.activate(options: []) }
+    }
+}
+
+/// The page covers the title bar, so a drag anywhere moves the window. A click on a chat's text opens that chat.
 final class DragWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 && event.locationInWindow.y > bounds.height - 30 { window?.performZoom(nil) }
-        else { window?.performDrag(with: event) }
+        else if window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged])?.type == .leftMouseDragged { window?.performDrag(with: event) }
+        else {
+            let p = convert(event.locationInWindow, from: nil)
+            callAsyncJavaScript("return chatAt(x, y)", arguments: ["x": p.x, "y": isFlipped ? p.y : bounds.height - p.y], in: nil, in: .page) {
+                if case .success(let id as String) = $0 { ChatWindow.show(id) }
+            }
+        }
     }
 }
 

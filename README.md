@@ -4,10 +4,12 @@ A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-
 
 ![Six eyes, one per chat or agent](docs/dark.jpg)
 
-- **The eye shows the mood.** It scans while reading, darts around while working, drifts up while thinking, and stares straight at you when it is waiting for you.
+- **The eye shows the mood.** It scans while reading, darts around while working, drifts up while thinking, and looks around your screen and back at you when it is waiting for you.
+- **It reacts.** An eye goes bloodshot when something fails, and slowly shuts when its chat closes. Past 70% of your 5 hour limit, all the eyes get redder and droopier.
 - **Under each eye:** the chat's name, what it is doing, how long it has been at it, the model and effort, and the code typing itself out.
 - **Along the top:** how much of your 5 hour and weekly limits you have used (see below).
 - **Start at Login** is in the app's menu, off until you turn it on.
+- **Click the text under an eye** to bring that chat's window to the front. It finds the exact window in Terminal and iTerm; other terminal apps just come forward. macOS asks for permission the first time.
 - **Light mode**, with the button in the top right corner or Cmd+L. For the masochists, I added a white mode that I personally hate, but maybe you guys like it?
 
 | One chat | Light mode |
