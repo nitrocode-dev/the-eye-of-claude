@@ -1,11 +1,17 @@
 #!/bin/bash
-# Checks, builds and installs "/Applications/Claude Watcher.app"
+# ./build.sh       checks, builds and installs "/Applications/Claude Watcher.app"
+# ./build.sh dmg   makes the installer, "Claude Watcher.dmg", and installs nothing
 set -euo pipefail
 cd "$(dirname "$0")"
 command -v node >/dev/null && node check.js   # tests, skipped without Node
 APP="Claude Watcher.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O main.swift -o "$APP/Contents/MacOS/ClaudeWatcher"
+# One app for Apple silicon and Intel, macOS 13 and newer.
+T=$(mktemp -d)
+swiftc -O -target arm64-apple-macos13 main.swift -o "$T/arm64" & ARM=$!
+swiftc -O -target x86_64-apple-macos13 main.swift -o "$T/x86_64"
+wait $ARM
+lipo -create "$T/arm64" "$T/x86_64" -output "$APP/Contents/MacOS/ClaudeWatcher"
 cp index.html events.js "$APP/Contents/Resources/"
 if [[ -f icon.png ]]; then
   S=$(mktemp -d)/i.iconset; mkdir "$S"
@@ -25,10 +31,16 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>ClaudeWatcher</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 P
 codesign --force -s - "$APP"
+if [[ "${1:-}" == dmg ]]; then
+  mkdir "$T/dmg"; mv "$APP" "$T/dmg/"; ln -s /Applications "$T/dmg/Applications"
+  hdiutil create -quiet -ov -format UDZO -volname "Claude Watcher" -srcfolder "$T/dmg" "Claude Watcher.dmg"
+  echo "made $PWD/Claude Watcher.dmg"; exit
+fi
 rm -rf "/Applications/$APP"; mv "$APP" /Applications/
 echo "installed /Applications/$APP"

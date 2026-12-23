@@ -16,7 +16,15 @@ A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-
 
 ## Install
 
-You need macOS 13 or newer and Apple's command line tools (`xcode-select --install`).
+You need macOS 13 or newer, on Apple silicon or Intel.
+
+1. Download **Claude Watcher.dmg** from the [latest release](https://github.com/nitrocode-dev/the-watcher/releases/latest) and open it.
+2. Drag Claude Watcher onto the Applications folder.
+3. Open it. The first time, macOS will say it cannot verify the app, because it is not signed with a paid Apple developer account. Click Done, go to System Settings > Privacy & Security, scroll down and click **Open Anyway**. You only do this once per version.
+
+### Or build it yourself
+
+This skips the warning. You need Apple's command line tools (`xcode-select --install`).
 
 ```sh
 git clone https://github.com/nitrocode-dev/the-watcher.git
@@ -24,11 +32,13 @@ cd the-watcher
 ./build.sh
 ```
 
-That builds the app and puts it in your Applications folder as **Claude Watcher**, replacing any older copy. It has only been tried on one Apple silicon Mac running macOS 26.
+That builds the app and puts it in your Applications folder as **Claude Watcher**, replacing any older copy. `./build.sh dmg` makes the installer instead.
+
+It has only been tried on one Apple silicon Mac running macOS 26.
 
 ## Updates
 
-Each time it opens, the app asks GitHub whether there is a newer release. If there is, an "Update" button appears at the top right and takes you to the release page. To update, run `git pull && ./build.sh` in the folder you cloned.
+Each time it opens, the app asks GitHub whether there is a newer release. If there is, an "Update" button appears at the top right and takes you to the release page. To update, install the new version over the old one, or run `git pull && ./build.sh` if you built it yourself.
 
 ## Usage bars
 
