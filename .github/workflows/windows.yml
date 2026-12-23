@@ -1,0 +1,22 @@
+name: Windows
+on:
+  push:
+    paths: ['windows/**', 'index.html', 'events.js', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node check.js
+      - run: dotnet build windows -c Release -o "out/The Eye Of Claude"
+      - run: ./windows/test.ps1 "out/The Eye Of Claude/TheEyeOfClaude.exe"
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: '*.png' }
+      - uses: actions/upload-artifact@v4
+        with: { name: TheEyeOfClaude-Windows, path: out }

@@ -32,7 +32,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>TheEyeOfClaude</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.6</string>
+<key>CFBundleShortVersionString</key><string>1.7</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSAppleEventsUsageDescription</key><string>Clicking a chat's name brings its terminal window to the front.</string>
 <key>NSHighResolutionCapable</key><true/>

@@ -1,6 +1,6 @@
 # The Eye Of Claude
 
-A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-code) is doing right now. Every running chat and helper agent gets its own eye, drawn out of the real code that chat is working on.
+A creepy little app for Mac and Windows that shows what [Claude Code](https://claude.com/claude-code) is doing right now. Every running chat and helper agent gets its own eye, drawn out of the real code that chat is working on.
 
 ![Six eyes, one per chat or agent](docs/dark.jpg)
 
@@ -9,7 +9,7 @@ A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-
 - **Under each eye:** the chat's name, what it is doing, how long it has been at it, the model and effort, and the code typing itself out.
 - **Along the top:** how much of your 5 hour and weekly limits you have used (see below).
 - **Start at Login** is in the app's menu, off until you turn it on.
-- **Click the text under an eye** to bring that chat's window to the front. It finds the exact window in Terminal and iTerm; other terminal apps just come forward. macOS asks for permission the first time.
+- **Click the text under an eye** to bring that chat's window to the front. Chats in the Claude desktop app open there. On a Mac it finds the exact window in Terminal and iTerm, and other terminal apps just come forward. On Windows it brings the terminal window forward, but cannot switch tabs. macOS asks for permission the first time.
 - **Light mode**, with the button in the top right corner or Cmd+L. For the masochists, I added a white mode that I personally hate, but maybe you guys like it?
 
 | One chat | Light mode |
@@ -17,6 +17,16 @@ A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-
 | ![One big eye](docs/one.jpg) | ![Light mode](docs/light.jpg) |
 
 ## Install
+
+### Windows
+
+1. Download the Windows zip from the [releases page](https://github.com/nitrocode-dev/the-eye-of-claude/releases/latest) and unzip it.
+2. Run `TheEyeOfClaude.exe` and keep the files beside it. Windows may warn you because the app is not signed: click **More info**, then **Run anyway**.
+3. Right-click the window for light mode, full screen and Start with Windows.
+
+You need Windows 10 or 11. Claude Code inside WSL is not supported.
+
+### Mac
 
 You need macOS 13 or newer, on Apple silicon or Intel.
 
@@ -54,6 +64,7 @@ It does put whatever Claude reads or writes on screen, including any passwords o
 
 ## Good to know
 
+- Works with Claude Code in a terminal and in the Code tab of the Claude desktop app. Normal Claude chats and Cowork do not save logs it can read, so they get no eye.
 - Code shows up just after Claude writes it, because Claude Code saves each step once it is finished.
 - The logs do not say when Claude is waiting for a permission, so the eye keeps saying it is running a command.
 - The log format is not documented, so a Claude Code update could break things. The parsing is all in `events.js`; `node check.js` runs its tests.

@@ -4,7 +4,7 @@
   :root { --bg:#000; --bone:#e9dccb; --blood:#e5321f; --rust:#a8705f; }
   :root[data-theme=light] { --bg:#efe6d8; --bone:#1d0f0b; --blood:#a81408; --rust:#7a4637; }
   * { margin:0; box-sizing:border-box }
-  html,body { height:100%; background:var(--bg); color:var(--bone); overflow:hidden; font:12px/1.5 Menlo,monospace; cursor:default; -webkit-user-select:none }
+  html,body { height:100%; background:var(--bg); color:var(--bone); overflow:hidden; font:12px/1.5 Menlo,Consolas,monospace; cursor:default; -webkit-user-select:none }
   canvas { position:fixed; inset:0; width:100%; height:100% }
   #eyes li, #solo.live div { cursor:pointer }
   #eyes { list-style:none; padding:0 }
@@ -22,7 +22,7 @@
   #more { position:fixed; bottom:4px; right:24px; color:var(--rust); background:var(--bg) }
   footer { position:fixed; inset:auto 0 0; height:40%; min-height:220px; padding:0 24px 24px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:32px; align-items:end;
     background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 92%,transparent) 26%,var(--bg) 55%) }
-  h1 { font:400 clamp(34px,4.6vw,68px)/1.02 "Bodoni 72","Didot",serif; letter-spacing:-.01em; text-wrap:balance }
+  h1 { font:400 clamp(34px,4.6vw,68px)/1.02 "Bodoni 72","Didot","Bodoni MT",Georgia,serif; letter-spacing:-.01em; text-wrap:balance }
   footer[hidden] { display:none }
   #detail { margin-top:12px; color:var(--rust); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
   footer .meta { margin-top:4px; color:var(--rust) }
@@ -304,7 +304,7 @@ const tex = (unit, f) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(
   for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); };
 tex(1, gl.LINEAR);
 { const a = document.createElement('canvas'), W = 32, H = 52; a.width = W * 16; a.height = H * 6;
-  const x = a.getContext('2d'); x.fillRect(0, 0, a.width, a.height); x.fillStyle = '#fff'; x.font = 'bold 44px Menlo'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const x = a.getContext('2d'); x.fillRect(0, 0, a.width, a.height); x.fillStyle = '#fff'; x.font = 'bold 44px Menlo,Consolas,monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
   for (let i = 1; i < 95; i++) x.fillText(String.fromCharCode(32 + i), (i % 16 + .5) * W, (Math.floor(i / 16) + .52) * H);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a); }
 tex(0, gl.NEAREST); gl.uniform1i(u.txt, 0); gl.uniform1i(u.font, 1);

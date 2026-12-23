@@ -97,7 +97,7 @@ final class LogFollower {
     }
 }
 
-/// Brings the terminal window a chat runs in to the front.
+/// Brings the window a chat runs in to the front: its terminal, or the Claude desktop app.
 enum ChatWindow {
     private static let scripts = [
         "com.apple.Terminal": """
@@ -143,13 +143,31 @@ enum ChatWindow {
         return (info.kp_eproc.e_ppid, devname(info.kp_eproc.e_tdev, S_IFCHR).map { "/dev/" + String(cString: $0) })
     }
 
+    /// The desktop app has its own id for each chat, saved in a file that also names ours.
+    private static func desktopLink(_ id: String) -> URL? {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Claude/claude-code-sessions")
+        for case let f as URL in FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) ?? .init() where f.lastPathComponent.hasPrefix("local_") {
+            guard let data = try? Data(contentsOf: f), let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  info["cliSessionId"] as? String == id, let own = info["sessionId"] as? String else { continue }
+            return URL(string: "claude://code/continue?session=\(own)")
+        }
+        return nil
+    }
+
     static func show(_ id: String) {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/sessions")
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        var desktop = false
         let pids = files.compactMap { f -> pid_t? in
             guard let data = try? Data(contentsOf: f), let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   info["sessionId"] as? String == id else { return nil }
+            if info["entrypoint"] as? String == "claude-desktop" { desktop = true }
             return info["pid"] as? Int32
+        }
+        if desktop {
+            if let link = desktopLink(id), NSWorkspace.shared.open(link) { return }
+            NSRunningApplication.runningApplications(withBundleIdentifier: "com.anthropic.claudefordesktop").first?.activate(options: [])
+            return
         }
         guard let chat = pids.first(where: { process($0) != nil }), let tty = process(chat)?.tty else { NSSound.beep(); return }
         var pid = chat, owner: NSRunningApplication?

@@ -14,6 +14,7 @@ assert.equal(s.mood, 'wait');
 say('user', 'go'); assert.equal(s.say, 'It heard you');
 say('user', [{ type: 'text', text: '[Request interrupted by user]' }]); assert.equal(s.mood, 'wait');
 applyEvent(s, { type: 'ai-title', aiTitle: 'T' }); assert.equal(s.title, 'T');
+applyEvent(s, { type: 'custom-title', customTitle: 'Mine' }); applyEvent(s, { type: 'ai-title', aiTitle: 'T' }); assert.equal(s.title, 'Mine');
 assert.deepEqual(applyEvent(s, { type: 'mode' }), []);
 const h = { helper: true, mood: 'think' };
 applyEvent(h, { type: 'finished' }); assert.equal(h.say, 'It has finished');
