@@ -2,7 +2,7 @@ import Cocoa
 import ServiceManagement
 import WebKit
 
-let repo = "nitrocode-dev/the-watcher"
+let repo = "nitrocode-dev/the-eye-of-claude"
 
 /// Follows every live Claude Code session log. Reads only; sends nothing anywhere.
 final class LogFollower {
@@ -96,7 +96,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
-        window.title = "Claude Watcher"
+        window.title = "The Eye Of Claude"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.minSize = NSSize(width: 640, height: 460)
@@ -228,7 +228,7 @@ sub.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFul
 sub.addItem(withTitle: "Light Mode", action: #selector(App.toggleLight), keyEquivalent: "l")
 sub.addItem(withTitle: "Start at Login", action: #selector(App.toggleLogin), keyEquivalent: "")
 sub.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-sub.addItem(withTitle: "Quit Claude Watcher", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+sub.addItem(withTitle: "Quit The Eye Of Claude", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 item.submenu = sub
 menu.addItem(item)
 app.mainMenu = menu

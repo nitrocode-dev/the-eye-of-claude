@@ -1,4 +1,4 @@
-# The Watcher
+# The Eye Of Claude
 
 A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-code) is doing right now. Every running chat and helper agent gets its own eye, drawn out of the real code that chat is working on.
 
@@ -18,8 +18,8 @@ A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-
 
 You need macOS 13 or newer, on Apple silicon or Intel.
 
-1. Download **Claude Watcher.dmg** from the [latest release](https://github.com/nitrocode-dev/the-watcher/releases/latest) and open it.
-2. Drag Claude Watcher onto the Applications folder.
+1. Download **The Eye Of Claude.dmg** from the [latest release](https://github.com/nitrocode-dev/the-eye-of-claude/releases/latest) and open it.
+2. Drag The Eye Of Claude onto the Applications folder.
 3. Open it. The first time, macOS will say it cannot verify the app, because it is not signed with a paid Apple developer account. Click Done, go to System Settings > Privacy & Security, scroll down and click **Open Anyway**. You only do this once per version.
 
 ### Or build it yourself
@@ -27,12 +27,12 @@ You need macOS 13 or newer, on Apple silicon or Intel.
 This skips the warning. You need Apple's command line tools (`xcode-select --install`).
 
 ```sh
-git clone https://github.com/nitrocode-dev/the-watcher.git
-cd the-watcher
+git clone https://github.com/nitrocode-dev/the-eye-of-claude.git
+cd the-eye-of-claude
 ./build.sh
 ```
 
-That builds the app and puts it in your Applications folder as **Claude Watcher**, replacing any older copy. `./build.sh dmg` makes the installer instead.
+That builds the app and puts it in your Applications folder as **The Eye Of Claude**, replacing any older copy. `./build.sh dmg` makes the installer instead.
 
 It has only been tried on one Apple silicon Mac running macOS 26.
 
