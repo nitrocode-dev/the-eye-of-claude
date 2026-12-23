@@ -1,5 +1,5 @@
 // node check.js
-const assert = require('assert'), { applyEvent, modelName, newerLimit } = require('./events.js');
+const assert = require('assert'), { applyEvent, modelName, newerLimit, isAlive } = require('./events.js');
 const s = {}, say = (type, content, stop_reason) => applyEvent(s, { type, message: { content, stop_reason } });
 assert.deepEqual(say('assistant', [{ type: 'tool_use', id: 'a', name: 'Edit', input: { file_path: '/x/y.js', old_string: 'o', new_string: 'n' } }]), [['cut', 'o'], ['code', 'n']]);
 assert.equal(s.say + ' ' + s.detail, 'It is changing y.js');
@@ -29,4 +29,11 @@ assert.equal(newerLimit(now45, lim(90, 1000)), now45);               // from an 
 assert.equal(newerLimit(now45, lim(2, 28000)).used_percentage, 2);   // new window starts over
 assert.equal(newerLimit(now45, lim(46, 10000)).used_percentage, 46);
 assert.equal(newerLimit(now45, undefined), now45);
+const chat = { id: 'a', last: 1e6, mood: 'wait' }, kid = { id: 'a', helper: true, last: 1e6, mood: 'work' }, ids = new Set(['a']), none = new Set();
+assert(isAlive(chat, 9e9, ids) && isAlive(kid, 1e6, ids));            // open: stays however long it is quiet
+assert(!isAlive(chat, 1e6, none) && !isAlive(kid, 1e6, none));        // closed: gone at once, helpers too
+const other = { id: 'z', last: 1e6, mood: 'work' };
+assert(isAlive(other, 1e6 + 5e4, none) && !isAlive(other, 1e6 + 7e4, none));
+assert(isAlive(other, 1e6 + 8e5, null) && !isAlive(other, 1e6 + 1e6, null));
+assert(!isAlive({ id: 'a', last: 0 }, 1, ids));
 console.log('ok');

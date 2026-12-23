@@ -15,10 +15,32 @@ final class LogFollower {
     private var usageFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/claude-statusbar/last_stdin.json")
     private var lastUsage = Data()
     var onUsage: ((String, Double) -> Void)?
+    private var openChats: Set<String>?
+    private var sentOpen = false
+    var onOpen: (([String]?) -> Void)?
 
     func tick() {
-        if Date().timeIntervalSince(lastScan) > 2 { lastScan = Date(); scan(); readUsage() }
+        if Date().timeIntervalSince(lastScan) > 2 { lastScan = Date(); readOpenChats(); scan(); readUsage() }
         for url in offsets.keys { read(url, backfill: false) }
+    }
+
+    /// Claude Code keeps one small file per open chat and removes it when the chat closes.
+    private func readOpenChats() {
+        let dir = root.deletingLastPathComponent().appendingPathComponent("sessions")
+        var ids: Set<String>?
+        if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            ids = []
+            for f in files where f.pathExtension == "json" {
+                guard let data = try? Data(contentsOf: f) else { continue }   // closed just now
+                guard let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let pid = info["pid"] as? Int32, let id = info["sessionId"] as? String else { return }   // mid-write, try next time
+                // A crashed chat leaves its file behind. shortcut: a reused pid looks open, compare procStart if that ever shows.
+                if kill(pid, 0) == 0 || errno == EPERM { ids!.insert(id) }
+            }
+        }
+        guard !sentOpen || ids != openChats else { return }
+        sentOpen = true; openChats = ids
+        onOpen?(ids.map(Array.init))
     }
 
     private func readUsage() {
@@ -37,7 +59,7 @@ final class LogFollower {
             if let m = try? u.resourceValues(forKeys: keys).contentModificationDate { found.append((u, m)) }
         }
         found.sort { $0.1 < $1.1 }
-        let live = found.filter { $0.1.timeIntervalSinceNow > -600 }
+        let live = found.filter { $0.1.timeIntervalSinceNow > -600 || openChats?.contains($0.0.deletingPathExtension().lastPathComponent) == true }
         let follow = live.isEmpty ? found.suffix(1) : live[...]
         for (u, _) in follow where offsets[u] == nil {
             let size = (try? FileHandle(forReadingFrom: u).seekToEnd()) ?? 0
@@ -201,6 +223,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 w.callAsyncJavaScript("feed(path, backfill, lines)",
                                       arguments: ["path": path, "backfill": backfill, "lines": lines],
                                       in: nil, in: .page) { if case .failure(let e) = $0 { NSLog("feed: \(e)") } }
+            }
+        }
+        follower.onOpen = { ids in
+            DispatchQueue.main.async {
+                w.callAsyncJavaScript("openChats(ids)", arguments: ["ids": ids ?? NSNull()], in: nil, in: .page) { if case .failure(let e) = $0 { NSLog("open: \(e)") } }
             }
         }
         follower.onUsage = { json, when in

@@ -35,6 +35,15 @@ function newerLimit(cur, next) {
   return next.resets_at > cur.resets_at - 300 && next.used_percentage > cur.used_percentage ? next : cur;
 }
 
+// Should this chat or helper have an eye? `open` holds the ids of open chats, or is null if Claude Code does not say.
+function isAlive(s, now, open) {
+  if (!s.last) return false;
+  const quiet = now - s.last, limit = s.helper && s.mood === 'wait' ? 2e4 : 9e5;   // a finished helper goes after 20 s
+  if (!open) return quiet < limit;
+  if (open.has(s.id)) { s.seen = true; return !s.helper || quiet < limit; }
+  return !s.seen && quiet < Math.min(limit, 6e4);   // never listed: may be a kind of chat that is not, so go by activity
+}
+
 // Updates session state `s` in place and returns the lines to stream.
 function applyEvent(s, d) {
   if (d.type === 'ai-title') { s.title = d.aiTitle; return []; }
@@ -71,4 +80,4 @@ function applyEvent(s, d) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit };
+if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit, isAlive };

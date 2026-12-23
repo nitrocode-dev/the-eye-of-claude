@@ -10,7 +10,7 @@
   #eyes li { position:fixed; left:0; top:0; padding:2px 8px; text-align:center; white-space:nowrap; line-height:1.4; color:var(--rust); background:var(--bg); box-shadow:0 6px 10px 3px var(--bg) }
   #eyes b { display:block; font-weight:400; color:var(--bone) } #eyes b, #eyes span { overflow:hidden; text-overflow:ellipsis } #eyes span { display:block }
   .meta { display:flex; gap:10px; min-height:17px; font-variant-numeric:tabular-nums }
-  .meta span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .meta time { flex:none; color:var(--blood) }
+  .meta span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .meta time { flex:none; color:var(--blood) } .meta time:empty { display:none }
   #eyes .meta { justify-content:center }
   #usage { position:fixed; top:6px; left:50%; transform:translateX(-50%); display:flex; gap:26px; white-space:nowrap; font-size:11px; line-height:18px; padding:0 10px; background:var(--bg); box-shadow:0 0 10px 8px var(--bg); font-variant-numeric:tabular-nums }
   #usage[hidden] { display:none } #usage p { display:flex; align-items:center; gap:8px } #usage small { font-size:inherit; color:var(--rust) }
@@ -121,9 +121,11 @@ const sessions = new Map(), slots = Array(8).fill(null);   // shortcut: 8 eyes a
 const blocks = [];                                           // which chat fills each 16-row block
 
 // ---- data from the app -------------------------------------------------
+let open = null;                                             // ids of open chats, null if unknown
+function openChats(ids) { open = ids && new Set(ids); show(); }
 function feed(path, backfill, raw) {
   const helper = path.includes('/subagents/');
-  if (!sessions.has(path)) sessions.set(path, { helper, title: helper ? 'A helper' : 'Untitled chat', mood: 'wait', last: 0, corpus: [], recent: [] });
+  if (!sessions.has(path)) sessions.set(path, { helper, id: helper ? path.split('/subagents/')[0].split('/').pop() : path.split('/').pop().replace('.jsonl', ''), title: helper ? 'A helper' : 'Untitled chat', mood: 'wait', last: 0, corpus: [], recent: [] });
   const s = sessions.get(path), out = [];
   for (const l of raw) {
     let d; try { d = JSON.parse(l); } catch { continue; }  // first backfilled line may be cut in half
@@ -143,15 +145,14 @@ function feed(path, backfill, raw) {
   show();
 }
 
-// A chat keeps its eye for 15 minutes after its last sign of life, a finished helper for 20 seconds.
-const alive = (s, now) => s.last && now - s.last < (s.helper && s.mood === 'wait' ? 2e4 : 9e5);
 const put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 function show() {
   const now = Date.now();
-  let live = [...sessions].filter(([, s]) => alive(s, now));
-  if (!live.length) live = [...sessions].filter(([, s]) => s.last).sort((a, b) => b[1].last - a[1].last).slice(0, 1);   // the last eye never closes
-  if (!live.length) return;
-  for (const [p, s] of sessions) if (s.last && now - s.last > 9e5 && !live.some(([q]) => q === p)) sessions.delete(p);
+  let live = [...sessions].filter(([, s]) => isAlive(s, now, open));
+  const newest = [...sessions].filter(([, s]) => s.last).sort((a, b) => b[1].last - a[1].last)[0];
+  if (!newest) return;
+  if (!live.length && !open) live = [newest];               // cannot tell what is open: the last eye never closes
+  for (const [p, s] of sessions) if (s.last && now - s.last > 9e5 && p !== newest[0] && !live.some(([q]) => q === p)) sessions.delete(p);
   for (const [, s] of sessions) s.look = s.mood !== 'wait' && now - s.last > 6e5 ? 'sleep' : s.mood;
 
   for (const e of slots) if (e) e.closing = !live.some(([p]) => p === e.path);
@@ -167,11 +168,12 @@ function show() {
   }
   const used = slots.filter(Boolean);
   slots.forEach((e, i) => {                                  // empty slots still feed the background
-    const p = (e || used[i % used.length]).path;
+    const p = (e || used[i % used.length])?.path || newest[0];
     if (blocks[i] !== p) { blocks[i] = p; for (let r = 0; r < 16; r++) putRow(pick(p), 0, p, i, r); }
   });
   put($('more'), hidden ? hidden + ' more hidden' : '');
   $('solo').hidden = used.length > 1;
+  if (!used.length) { put($('say'), 'It is asleep'); put($('detail'), 'No Claude chats are open'); put($('clock'), ''); put($('model'), ''); }
   for (const e of used) {
     e.pane.style.opacity = e.closing ? 0 : 1;
     const x = sessions.get(e.path); if (!x) continue;
