@@ -8,7 +8,7 @@ A creepy little Mac app that shows what [Claude Code](https://claude.com/claude-
 - **Under each eye:** the chat's name, what it is doing, how long it has been at it, the model and effort, and the code typing itself out.
 - **Along the top:** how much of your 5 hour and weekly limits you have used (see below).
 - **Start at Login** is in the app's menu, off until you turn it on.
-- **Light mode** with the button in the top right corner, or Cmd+L. It does not help.
+- **Light mode**, with the button in the top right corner or Cmd+L. For the masochists, I added a white mode that I personally hate, but maybe you guys like it?
 
 | One chat | Light mode |
 |---|---|
