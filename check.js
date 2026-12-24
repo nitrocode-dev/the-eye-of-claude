@@ -39,6 +39,7 @@ assert.equal(newerLimit(now45, undefined), now45);
 const chat = { id: 'a', last: 1e6, mood: 'wait' }, kid = { id: 'a', helper: true, last: 1e6, mood: 'work' }, ids = new Set(['a']), none = new Set();
 assert(isAlive(chat, 9e9, ids) && isAlive(kid, 1e6, ids));            // open: stays however long it is quiet
 assert(!isAlive(chat, 1e6, none) && !isAlive(kid, 1e6, none));        // closed: gone at once, helpers too
+assert(isAlive({ ...kid, mood: 'wait' }, 1e6 + 500, ids) && !isAlive({ ...kid, mood: 'wait' }, 1e6 + 1500, ids));   // finished
 const other = { id: 'z', last: 1e6, mood: 'work' };
 assert(isAlive(other, 1e6 + 5e4, none) && !isAlive(other, 1e6 + 7e4, none));
 assert(isAlive(other, 1e6 + 8e5, null) && !isAlive(other, 1e6 + 1e6, null));
@@ -47,4 +48,11 @@ const f = {}, result = (content, is_error) => applyEvent(f, { type: 'user', mess
 result('fine'); result("The user doesn't want to proceed with this tool use.", true); assert.equal(f.fails, undefined);
 result('Exit code 1', true); assert.equal(f.fails, 1);
 assert.deepEqual([lim(70, 10), lim(85, 10), lim(100, 10), lim(100, 1), undefined].map(l => tiredness(l, 5000)), [0, .5, 1, 0, 0]);
+const p = {}, mode = m => applyEvent(p, { type: 'permission-mode', permissionMode: m }), tool = (name, is_error) => {
+  applyEvent(p, { type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name, input: {} }] } });
+  applyEvent(p, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: name, is_error, content: '' }] } }); };
+mode('plan'); assert.equal(p.plan, true); mode('auto'); assert.equal(p.plan, false);
+tool('EnterPlanMode'); assert.equal(p.plan, true);
+tool('ExitPlanMode', true); assert.equal(p.plan, true);              // you said no: still planning
+tool('ExitPlanMode'); assert.equal(p.plan, false);
 console.log('ok');

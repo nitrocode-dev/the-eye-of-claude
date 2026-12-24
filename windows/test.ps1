@@ -31,6 +31,7 @@ function Say($message) { @{ type = 'assistant'; timestamp = [DateTime]::UtcNow.T
 Say @{ content = @(@{ type = 'tool_use'; id = '1'; name = 'Write'; input = @{ file_path = 'C:\a\eye.js'; content = $code } }) }
 $app = Start-Process $Exe -PassThru
 Start-Sleep 20; Shot 'writing'
+'{"type":"permission-mode","permissionMode":"plan"}' | Add-Content $log   # the next screenshots show the green eye
 Say @{ content = @(@{ type = 'text'; text = 'done' }); stop_reason = 'end_turn' }
 Start-Sleep 3
 $app.Refresh(); if ($app.HasExited) { throw "The app closed with code $($app.ExitCode)" }

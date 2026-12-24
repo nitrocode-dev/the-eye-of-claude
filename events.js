@@ -15,6 +15,8 @@ function describeTool(name, i = {}) {
       return ['It is searching', i.pattern || i.query, 'read', lines('code', i.pattern || i.query)];
     case 'WebSearch': case 'WebFetch': return ['It is out on the web', i.query || i.url, 'read', lines('code', i.query || i.url)];
     case 'Agent': case 'Task': return ['It has called for help', i.description, 'work', lines('code', i.prompt)];
+    case 'EnterPlanMode': return ['It is starting a plan', '', 'think', []];
+    case 'ExitPlanMode': return ['It has a plan for you', '', 'wait', lines('code', i.plan)];
     case 'AskUserQuestion': return ['It has a question for you', i.questions?.[0]?.question, 'wait', []];
   }
   const [, server, tool] = name.match(/^mcp__(.+?)__(.+)$/) || [, '', name];
@@ -43,7 +45,7 @@ function tiredness(limit, now) {
 // Should this chat or helper have an eye? `open` holds the ids of open chats, or is null if Claude Code does not say.
 function isAlive(s, now, open) {
   if (!s.last) return false;
-  const quiet = now - s.last, limit = s.helper && s.mood === 'wait' ? 2e4 : 9e5;   // a finished helper goes after 20 s
+  const quiet = now - s.last, limit = s.helper && s.mood === 'wait' ? 1e3 : 9e5;   // a finished helper goes right away
   if (!open) return quiet < limit;
   if (open.has(s.id)) { s.seen = true; return !s.helper || quiet < limit; }
   return !s.seen && quiet < Math.min(limit, 6e4);   // never listed: may be a kind of chat that is not, so go by activity
@@ -54,6 +56,7 @@ function applyEvent(s, d) {
   if (d.type === 'ai-title') { if (!s.named) s.title = d.aiTitle; return []; }
   if (d.type === 'custom-title') { s.named = !!d.customTitle; if (s.named) s.title = d.customTitle; return []; }   // a name you gave it wins
   if (d.type === 'finished') { if (s.mood !== 'wait') Object.assign(s, { say: 'It has finished', detail: '', mood: 'wait' }); return []; }
+  if (d.permissionMode) s.plan = d.permissionMode === 'plan';
   if (d.entrypoint) s.desktop = d.entrypoint === 'claude-desktop';
   if (d.isMeta || !d.message || (d.type !== 'user' && d.type !== 'assistant')) return [];
   s.pending ||= new Map();
@@ -65,11 +68,13 @@ function applyEvent(s, d) {
   for (const b of typeof c === 'string' ? [{ type: 'text', text: c }] : c || []) {
     if (b.type === 'tool_use') {
       const [say, detail, mood, code] = describeTool(b.name, b.input);
+      if (b.name === 'EnterPlanMode' || b.name === 'ExitPlanMode') s.planTool = b;
       if (b.name === 'SubagentHandback') s.handback = b.id;
       s.pending.set(b.id, [say, detail, mood]);
       set(say, detail, mood); out.push(...code);
     } else if (b.type === 'tool_result') {
       s.pending.delete(b.tool_use_id);
+      if (!b.is_error && b.tool_use_id === s.planTool?.id) s.plan = s.planTool.name === 'EnterPlanMode';   // it went in or out by itself
       const left = [...s.pending.values()].pop();
       if (b.tool_use_id === s.handback && !b.is_error) set('It has finished', '', 'wait');   // its report is in, a helper's last step
       else left ? set(...left) : set('It is thinking', '', 'think');
