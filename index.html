@@ -51,15 +51,14 @@
 precision highp float;
 uniform vec2 R, cell; uniform float T, light, N, J;   // N: slots in use, J: strongest jolt
 uniform sampler2D txt, font, words, digits;
-uniform float red[8], plan[8], count[8];   // how bloodshot, how far into plan mode, how many helpers are working
-uniform vec4 A[8], B[8];   // A: centre x,y, size, open   B: gaze x,y, pupil, jolt
+uniform vec4 A[MAX], B[MAX], C[MAX];   // C: how bloodshot, how far into plan mode, how many helpers   A: centre x,y, size, open   B: gaze x,y, pupil, jolt
 float h(float n){ return fract(sin(n*127.1)*43758.5453); }
 float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
 float glyph(vec2 g, out float heat){
   vec2 c=floor(g), f=fract(g);
-  vec4 t=texture2D(txt,(mod(c,vec2(256.,128.))+.5)/vec2(256.,128.));
+  vec4 t=texture2D(txt,(mod(c,vec2(256.,ROWS))+.5)/vec2(256.,ROWS));
   heat=t.a; float i=floor(t.r*255.+.5);
   return texture2D(font,(vec2(mod(i,16.),floor(i/16.))+f)/vec2(16.,6.)).r; }
 void main(){
@@ -67,17 +66,17 @@ void main(){
   float band=floor(q.y/(cell.y*2.))+floor(T*14.)*7.;
   float tear=0.;
   if(J>.0005&&h(band)>=.72){
-    for(int i=0;i<8;i++){ if(float(i)>=N) break; if(A[i].z>0.){ vec2 c=(q-A[i].xy)/A[i].z; tear+=B[i].w*exp(-dot(c,c)*1.4); } }
+    for(int i=0;i<MAX;i++){ if(float(i)>=N) break; if(A[i].z>0.){ vec2 c=(q-A[i].xy)/A[i].z; tear+=B[i].w*exp(-dot(c,c)*1.4); } }
     q.x+=min(tear,1.)*(h(band+3.)-.5)*cell.x*22.; }
   vec4 a0=vec4(0,0,1,0), b0=vec4(0); float slot=0., near=1e9, sore=0., green=0., sum=0., mine=0., kids=0.;
-  for(int i=0;i<8;i++){ if(float(i)>=N) break; if(A[i].z<=0.) continue;
+  for(int i=0;i<MAX;i++){ if(float(i)>=N) break; if(A[i].z<=0.) continue;
     vec2 c=(q-A[i].xy)/A[i].z; c.y+=c.x*.05;
     float box=length(vec2(max(abs(c.x)-1.,0.),max(max(-A[i].w*.46-c.y,c.y-A[i].w*.33),0.)));
-    float pull=1./(pow(box,4.)+1e-4); green+=plan[i]*pull; sum+=pull;   // green fades out toward the next eye
+    float pull=1./(pow(box,4.)+1e-4); green+=C[i].y*pull; sum+=pull;   // green fades out toward the next eye
     if(box*A[i].z>near) continue;   // its box is already farther
     float k=max(1.-c.x*c.x,0.), g=max(-A[i].w*.46*pow(k,.8)-c.y,c.y-A[i].w*.33*pow(k,1.05));
     g=length(vec2(max(abs(c.x)-1.,0.),max(g,0.)))*A[i].z;
-    if(g<near){ near=g; a0=A[i]; b0=B[i]; sore=red[i]; mine=plan[i]; kids=count[i]; slot=float(i); } }
+    if(g<near){ near=g; a0=A[i]; b0=B[i]; sore=C[i].x; mine=C[i].y; kids=C[i].z; slot=float(i); } }
   float S=a0.z, open=a0.w, dil=b0.z, row=floor(q.y/cell.y), heat, hi; vec2 gaze=b0.xy;
   vec2 p=(q-a0.xy)/S; p.y+=p.x*.05; if(near>1e8) p=vec2(9.);
   
@@ -125,9 +124,10 @@ void main(){
     ic+=blood*.7*exp(-max(pe-1.,0.)*5.);
     ic*=smoothstep(1.,1.12,pe);
     if(kids>.5){   // the number of helpers, in the middle of the pupil
-      vec2 c=ip/vec2(.115,.187)+.5;
-      float n=texture2D(digits,vec2((kids+c.x)/10.,c.y)).r;   // read outside any test, or its edges show as a faint box
-      ic+=vec3(.95)*(1.-mine)*smoothstep(1.,.85,pe)*n*step(abs(c.x-.5),.47)*step(abs(c.y-.5),.47); }
+      float D=kids<10.?1.:kids<100.?2.:3., w=D<1.5?.115:D<2.5?.07:.05, x=ip.x/w+D*.5, at=clamp(floor(x),0.,D-1.);
+      vec2 c=vec2(x-at,ip.y/(w*1.63)+.5);
+      float n=mod(floor((kids+.5)/pow(10.,D-1.-at)),10.), ink=texture2D(digits,vec2((n+c.x)/10.,c.y)).r;   // read outside any test, or its edges show as a faint box
+      ic+=vec3(.95)*(1.-mine)*smoothstep(1.,.85,pe)*ink*step(abs(c.x-.5),.47)*step(abs(c.y-.5),.47); }
     if(mine>.01){   // "plan mode" passes straight through the pupil, two letters in view
       float y=ip.y/.115+.5;
       ic+=vec3(.95)*mine*smoothstep(1.,.85,pe)*step(0.,y)*step(y,1.)*texture2D(words,vec2((ip.x/.07+T*1.5)/10.,y)).r; } }
@@ -144,7 +144,7 @@ void main(){
 </script>
 <script>
 const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)');
-const sessions = new Map(), slots = Array(8).fill(null);   // shortcut: 8 eyes at most, raise with the shader arrays
+const sessions = new Map(), slots = [];   // one per eye, null when free; grow() adds more
 const blocks = [];                                           // which chat fills each 16-row block
 
 // ---- data from the app -------------------------------------------------
@@ -200,7 +200,8 @@ function show() {
   let hidden = 0;
   for (const [p] of live.sort((a, b) => !!a[1].helper - !!b[1].helper)) {   // chats before helpers, so a helper finds its chat
     if (slots.some(e => e?.path === p)) continue;
-    const i = slots.indexOf(null); if (i < 0) { hidden++; continue; }
+    if (!slots.includes(null) && !grow()) { hidden++; continue; }
+    const i = slots.indexOf(null);
     const el = document.createElement('li'); el.innerHTML = '<b></b><span></span><div class="meta"><time></time><span></span></div>'; $('eyes').append(el);
     const pane = document.createElement('div'), stream = document.createElement('div');
     pane.className = 'pane'; stream.className = 'stream'; pane.append(stream); $('panes').append(pane);
@@ -221,7 +222,7 @@ function show() {
     e.pane.style.opacity = e.closing ? 0 : 1;
     const x = sessions.get(e.path); if (!x) continue;
     e.el.classList.toggle('plan', isPlanning(x)); e.pane.classList.toggle('plan', isPlanning(x));
-    e.count = Math.min(x.count, 9);
+    e.count = Math.min(x.count, 999);
     const said = helpersSay(x), detail = said === x.say ? x.detail : '', quiet = x.look === 'sleep', sec = Math.max(0, Math.round((now - x.since) / 1000));
     const clock = x.mood !== 'wait' && !quiet ? (sec > 59 ? Math.floor(sec / 60) + ' min ' : '') + sec % 60 + ' s' : '';
     const [name, doing, meta] = e.el.children, [time, model] = meta.children, short = said.replace(/^It (is|has( a)?) /, '').replace(/ (is|are) working$/, ' working');
@@ -235,39 +236,56 @@ function show() {
 const bossOf = e => { const s = sessions.get(e.path); if (s?.helper) e.boss = slots.find(b => b && b !== e && b.path.endsWith('/' + s.id + '.jsonl')); return slots.includes(e.boss) ? e.boss : null; };
 
 // Biggest eyes that fit: try every column count. Several chats share the whole window, each with its name and code below;
-// a lone one leaves the bottom for the big words and its code. Helpers are small eyes in a row under their chat's.
+// a lone one leaves the bottom for the big words and its code. Helpers are small eyes in rows under their chat's.
+// When it gets crowded the code goes first, then the names; the eyes always stay.
 function place() {
   const used = slots.filter(Boolean), list = used.filter(e => !bossOf(e)), n = list.length; if (!n) return;
   for (const e of list) e.kids = used.filter(k => k.boss === e);
-  const busy = list.some(e => e.kids.length), most = Math.max(...list.map(e => e.kids.length)), small = .34;
-  const W = innerWidth, top = 38, solo = n === 1, foot = 190, label = solo ? (busy ? 6 : 20) : 66;
+  const most = Math.max(...list.map(e => e.kids.length)), busy = most > 0;
+  const W = innerWidth, top = 38, solo = n === 1, foot = 190;
   const H = solo ? (busy ? innerHeight - foot : innerHeight * .62) - top : innerHeight - top - 14;
-  let best = { S: 0 };
-  for (let cols = 1; cols <= n; cols++) {
-    const rows = Math.ceil(n / cols), rh = H / rows, lines = busy ? Math.min(2, Math.ceil(most * 170 / (W / cols - 20))) : 0;
-    let own = solo ? 0 : busy ? Math.max(50, rh * .11) : Math.max(70, rh * .3), theirs = Math.max(66, rh * .2 / (lines || 1));
-    const fit = () => Math.min(W / cols * .46, (rh - label - own - lines * (theirs + 74)) / (.82 * (1 + small * lines)));
-    let S = fit(); if (busy && S < 60) { own = solo ? 0 : 20; theirs = 0; S = Math.max(fit(), 30); }   // no room: eyes and names first, code last
-    if (S > best.S) best = { S, cols, rows, rh, own, theirs, lines };
+  // A chat with many helpers gets a wider part of its row. Gives each chat's width.
+  const share = (cols, lines) => { const need = e => Math.max(1.3, Math.ceil(e.kids.length / lines));
+    return list.map((e, i) => { const r = i - i % cols; return W * need(e) / list.slice(r, r + cols).reduce((sum, x) => sum + need(x), 0); }); };
+  let best = { score: -1 };
+  for (const level of [0, 1, 2]) {                           // 0: code and names, 1: names, 2: eyes only
+    if (best.score > (busy ? 24 : 40)) break;                // readable already, no need to drop anything
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols), rh = H / rows, cw = W / cols, label = solo ? (busy ? 6 : 20) : level < 2 ? 66 : 8;
+      if (!busy) {
+        const S = Math.min(cw * .46, (rh - label - (solo || level ? 0 : Math.max(70, rh * .3))) / .82);
+        if (S > best.score) best = { score: S, S, cols, rh, label, level };
+        continue;
+      }
+      const own = solo ? 0 : level ? 14 : Math.max(50, rh * .11);
+      for (let lines = 1; lines <= most; lines++) {
+        const cells = share(cols, lines), wide = Math.min(...cells) * .46, gap = Math.min(...list.map((e, i) => e.kids.length ? (cells[i] - 20) / Math.ceil(e.kids.length / lines) : 1e4)), theirs = level ? 0 : Math.max(66, rh * .2 / lines), under = [74, 58, 14][level] + theirs;
+        const room = rh - label - own - lines * under, s = Math.min(wide * .34, room / (.82 * (1 + .34 * lines)) * .34, gap * .44);
+        const S = Math.min(wide, room / .82 - lines * s), score = s * (level < 2 ? Math.min(1, gap / 170) : 1);
+        if (score > best.score) best = { score, S, s, cols, rh, label, level, own, theirs, under, lines };
+      }
+    }
   }
+  if (!(best.S > 0)) return;                                 // a window too small for anything, keep what was there
   $('solo').classList.toggle('kids', solo && busy);
   const put = (e, x, y, S, w, h, left, up) => {
     Object.assign(e, { S, tx: x, ty: y }); e.x ??= x; e.y ??= y; e.s ??= S;
     Object.assign(e.pane.style, { width: w + 'px', height: Math.max(h, 0) + 'px', left: left + 'px', top: up + 'px', visibility: h < 16 ? 'hidden' : '' });
   };
+  const cells = share(best.cols, best.lines || 1);
   list.forEach((e, i) => {
-    const r = Math.floor(i / best.cols), inRow = Math.min(best.cols, n - r * best.cols), cell = W / inRow, x = cell * (i % best.cols + .5), y = top + best.rh * r + best.S * .82;
+    const r = Math.floor(i / best.cols), cell = cells[i], label = best.label, x = cells.slice(r * best.cols, i).reduce((sum, c) => sum + c, 0) + cell / 2, y = top + best.rh * r + best.S * .82;
     const S = best.S * (!solo && sessions.get(e.path)?.helper ? .8 : 1);
-    e.el.hidden = solo; e.el.classList.remove('kid'); e.el.style.maxWidth = Math.min(cell - 12, best.S * 2.1) + 'px'; e.narrow = !solo && cell < 300;
+    e.el.hidden = solo || best.level === 2; e.el.classList.remove('kid'); e.el.style.maxWidth = Math.min(cell - 12, best.S * 2.1) + 'px'; e.narrow = !solo && cell < 300;
     e.pane.classList.toggle('solo', solo);
     const w = solo ? W * .51 - 24 : Math.min(cell - 44, 620), below = best.rh - best.S * .82 - label;
-    const h = solo ? (busy ? foot - 40 : Math.min(300, innerHeight * .4 - 24)) : e.kids.length ? best.own - 10 : below - 14;
+    const h = solo ? (busy ? foot - 40 : Math.min(300, innerHeight * .4 - 24)) : best.level ? 0 : e.kids.length ? best.own - 10 : below - 14;
     put(e, x, y - S * .36, S, w, h, solo ? W - 24 - w : x - w / 2, solo ? innerHeight - 24 - h : y + label);
-    const s = best.S * small, line = s * .82 + 74 + best.theirs, each = Math.ceil(e.kids.length / Math.max(best.lines, 1));
+    const s = best.s, line = s * .82 + best.under, each = Math.ceil(e.kids.length / (best.lines || 1));
     e.kids.forEach((k, j) => {
-      const l = Math.floor(j / each), across = Math.min(each, e.kids.length - l * each), gap = Math.min((cell - 20) / across, Math.max(s * 2.5, solo ? 400 : 215));
+      const l = Math.floor(j / each), across = Math.min(each, e.kids.length - l * each), gap = Math.min((cell - 20) / each, Math.max(s * 2.5, solo ? 400 : 215));
       const kx = x + (j % each - (across - 1) / 2) * gap, ky = y + label + best.own + l * line + 18 + s * .46;
-      k.el.hidden = false; k.el.classList.add('kid'); k.el.style.maxWidth = gap - 10 + 'px'; k.narrow = true; k.pane.classList.remove('solo');
+      k.el.hidden = best.level === 2; k.el.classList.add('kid'); k.el.style.maxWidth = gap - 10 + 'px'; k.narrow = true; k.pane.classList.remove('solo');
       put(k, kx, ky, s, gap - 28, best.theirs - 6, kx - gap / 2 + 14, ky + s * .36 + 46);
     });
   });
@@ -320,7 +338,7 @@ function type(e, dt) {
 
 // ---- the eye -----------------------------------------------------------
 const cv = $('c'), gl = cv.getContext('webgl', { alpha: false, depth: false, antialias: false, powerPreference: 'low-power' });
-const grid = new Uint8Array(256 * 128 * 2);          // per cell: character, glow
+let grid = new Uint8Array(0);                        // 16 rows per eye, per cell: character, glow
 const pick = path => { let c = sessions.get(path)?.corpus;
   if (!c?.length) c = [...sessions.values()].find(s => s.corpus.length)?.corpus || [];   // nothing said yet: borrow
   return c[Math.floor(Math.random() * c.length)] || ''; };
@@ -334,14 +352,28 @@ function putRow(text, glow, path, i = slots.findIndex(e => e?.path === path), r 
 }
 const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s; };
-const pr = gl.createProgram();
-gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'));
-gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, $('fs').textContent));
-gl.linkProgram(pr); gl.useProgram(pr);
 gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-gl.enableVertexAttribArray(0); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
-const U = n => gl.getUniformLocation(pr, n), u = Object.fromEntries(['R', 'cell', 'T', 'light', 'N', 'J', 'red', 'plan', 'count', 'A', 'B', 'txt', 'font', 'words', 'digits'].map(n => [n, U(n)]));
+let pr, u, A, B, C;
+// Room for twice as many eyes: a new shader and a taller sheet of code. False when the graphics card has no more room.
+function grow() {
+  const most = Math.min(Math.floor((gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) - 24) / 3), gl.getParameter(gl.MAX_TEXTURE_SIZE) / 16), n = Math.min(Math.max(slots.length * 2, 8), most);
+  if (n <= slots.length) return false;
+  const p = gl.createProgram(); let v, f;
+  try { v = sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'); f = sh(gl.FRAGMENT_SHADER, `#define MAX ${n}\n#define ROWS ${n * 16}.\n` + $('fs').textContent); }
+  catch (e) { if (!pr) throw e; return false; }
+  gl.attachShader(p, v); gl.attachShader(p, f); gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); gl.deleteShader(v); gl.deleteShader(f);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { gl.deleteProgram(p); return false; }
+  if (pr) gl.deleteProgram(pr);
+  pr = p; gl.useProgram(pr); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  u = Object.fromEntries(['R', 'cell', 'T', 'light', 'N', 'J', 'A', 'B', 'C', 'txt', 'font', 'words', 'digits'].map(n => [n, gl.getUniformLocation(pr, n)]));
+  gl.uniform1i(u.txt, 0); gl.uniform1i(u.font, 1); gl.uniform1i(u.words, 2); gl.uniform1i(u.digits, 3);
+  const copy = (old, to) => { if (old) to.set(old); return to; };
+  A = copy(A, new Float32Array(n * 4)); B = copy(B, new Float32Array(n * 4)); C = copy(C, new Float32Array(n * 4)); grid = copy(grid, new Uint8Array(n * 16 * 256 * 2));
+  while (slots.length < n) slots.push(null);
+  return true;
+}
+grow();
 const tex = (unit, f) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f);
   for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); };
@@ -360,7 +392,7 @@ function letters(unit, text) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
 }
 letters(2, 'plan mode '); letters(3, '0123456789');
-tex(0, gl.NEAREST); gl.uniform1i(u.txt, 0); gl.uniform1i(u.font, 1); gl.uniform1i(u.words, 2); gl.uniform1i(u.digits, 3);
+tex(0, gl.NEAREST);
 
 const looks = {   // open, pupil width, where it looks
   wait:  [1.0, .75, t => { const i = Math.floor(t / 1.3); return i % 3 ? [Math.sin(i * 12.9) * .36, Math.sin(i * 7.3) * .11] : [0, 0]; }],   // around the screen, then back at you
@@ -419,7 +451,6 @@ function helperGaze(e, m) {   // a helper reads its own code, stops to think, an
   else if (T > e.g.next) { const dx = m.x - e.x, dy = m.y - e.y, n = Math.hypot(dx, dy) || 1, [x, y] = e.act === 'up' ? [dx / n * .32, dy / n * .16] : e.spot; saccade(e, x + rnd(-.01, .01), y + rnd(-.008, .008)); e.g.next = T + rnd(.4, 1); }
   moveEye(e);
 }
-const A = new Float32Array(32), B = new Float32Array(32), red = new Float32Array(8), plan = new Float32Array(8), count = new Float32Array(8);
 let tired = 0;
 let prev = performance.now(), T = 0, swap = 0;
 function frame(ms) {
@@ -439,18 +470,18 @@ function frame(ms) {
     if ((e.blink -= dt) < 0) e.blink = 3 + Math.random() * 6;
     const shut = e.closing || e.blink < .13 + tired * .35;   // tired eyes blink slower and hang half shut
     e.open += ((shut ? 0 : o * (e.lid ?? 1) * (1 - tired * .45)) - e.open) * ease(e.closing ? 1.2 : shut ? 40 : 9);
-    count[i] = e.count || 0; e.dil += ((e.count ? .455 + .03 * Math.sin(T * .37) + .015 * Math.sin(T * 1.13) : dl) - e.dil) * ease(5); e.gx += (x - e.gx) * ease(14); e.gy += (y - e.gy) * ease(14); e.jolt *= Math.exp(-dt * 7); e.sore = Math.max(0, e.sore - dt / 10);
+    e.dil += ((e.count ? .455 + .03 * Math.sin(T * .37) + .015 * Math.sin(T * 1.13) : dl) - e.dil) * ease(5); e.gx += (x - e.gx) * ease(14); e.gy += (y - e.gy) * ease(14); e.jolt *= Math.exp(-dt * 7); e.sore = Math.max(0, e.sore - dt / 10);
     e.x += (e.tx - e.x) * ease(5); e.y += (e.ty - e.y) * ease(5); e.s += (e.S - e.s) * ease(5);
     if (e.closing && e.open < .01) { e.el.remove(); e.pane.remove(); slots[i] = null; place(); show(); return; }
     e.el.style.transform = `translate(${e.x}px,${e.y + e.s * .36}px) translateX(-50%)`;
-    A.set([e.x * dpr, e.y * dpr, e.s * dpr, e.open], i * 4); B.set([e.gx, e.gy, e.dil, e.jolt], i * 4); red[i] = Math.max(e.sore, tired * .7);
-    plan[i] = e.plan += ((isPlanning(sessions.get(e.path)) ? 1 : 0) - e.plan) * ease(4);
+    A.set([e.x * dpr, e.y * dpr, e.s * dpr, e.open], i * 4); B.set([e.gx, e.gy, e.dil, e.jolt], i * 4); e.plan += ((isPlanning(sessions.get(e.path)) ? 1 : 0) - e.plan) * ease(4);
+    C.set([Math.max(e.sore, tired * .7), e.plan, e.count || 0, 0], i * 4);
   });
   const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 256, 128, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, grid);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 256, grid.length / 512, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, grid);
   gl.uniform2f(u.R, w, h); gl.uniform2f(u.cell, 7 * dpr, 12 * dpr);
-  gl.uniform1f(u.T, T); gl.uniform1f(u.light, document.documentElement.dataset.theme === 'light' ? 1 : 0); gl.uniform1f(u.N, slots.findLastIndex(Boolean) + 1); gl.uniform1f(u.J, Math.max(0, ...slots.map(e => e?.jolt || 0))); gl.uniform1fv(u.red, red); gl.uniform1fv(u.plan, plan); gl.uniform1fv(u.count, count); gl.uniform4fv(u.A, A); gl.uniform4fv(u.B, B);
+  gl.uniform1f(u.T, T); gl.uniform1f(u.light, document.documentElement.dataset.theme === 'light' ? 1 : 0); gl.uniform1f(u.N, slots.findLastIndex(Boolean) + 1); gl.uniform1f(u.J, Math.max(0, ...slots.map(e => e?.jolt || 0))); gl.uniform4fv(u.A, A); gl.uniform4fv(u.B, B); gl.uniform4fv(u.C, C);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 requestAnimationFrame(frame);

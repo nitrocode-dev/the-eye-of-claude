@@ -29,10 +29,13 @@ $log = "$claude\projects\x\test.jsonl"
 $code = (1..40 | ForEach-Object { "const row$_ = lids.map(l => l.open * $_); // keep watching" }) -join "`n"
 function Say($message) { @{ type = 'assistant'; timestamp = [DateTime]::UtcNow.ToString('o'); message = $message } | ConvertTo-Json -Depth 9 -Compress | Add-Content $log }
 Say @{ content = @(@{ type = 'tool_use'; id = '1'; name = 'Write'; input = @{ file_path = 'C:\a\eye.js'; content = $code } }) }
-$log, $main = "$claude\projects\x\test\subagents\agent-1.jsonl", $log   # a helper of that chat
-New-Item -Force -ItemType Directory (Split-Path $log) | Out-Null
-'{"description":"Check the lids"}' | Set-Content "$claude\projects\x\test\subagents\agent-1.meta.json"
-Say @{ content = @(@{ type = 'tool_use'; id = '1'; name = 'Write'; input = @{ file_path = 'C:\a\lids.js'; content = $code } }) }
+$main = $log
+foreach ($n in 1..12) {   # helpers of that chat, enough to need more than the first 8 eyes
+  $log = "$claude\projects\x\test\subagents\agent-$n.jsonl"
+  New-Item -Force -ItemType Directory (Split-Path $log) | Out-Null
+  '{"description":"Check the lids"}' | Set-Content "$claude\projects\x\test\subagents\agent-$n.meta.json"
+  Say @{ content = @(@{ type = 'tool_use'; id = '1'; name = 'Write'; input = @{ file_path = 'C:\a\lids.js'; content = $code } }) }
+}
 $log = $main
 $app = Start-Process $Exe -PassThru
 Start-Sleep 20; Shot 'writing'

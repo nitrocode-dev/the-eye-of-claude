@@ -70,7 +70,7 @@ It does put whatever Claude reads or writes on screen, including any passwords o
 - Code shows up just after Claude writes it, because Claude Code saves each step once it is finished.
 - The logs do not say when Claude is waiting for a permission, so the eye keeps saying it is running a command.
 - The log format is not documented, so a Claude Code update could break things. The parsing is all in `events.js`; `node check.js` runs its tests.
-- At most 8 eyes at once.
+- As many eyes as you need. When it gets crowded they shrink, and the code and then the names make way.
 
 An unofficial fan project, not made or endorsed by Anthropic.
 
