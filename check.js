@@ -1,5 +1,5 @@
 // node check.js
-const assert = require('assert'), { applyEvent, modelName, newerLimit, isAlive, tiredness } = require('./events.js');
+const assert = require('assert'), { applyEvent, modelName, newerLimit, isAlive, tiredness, isPlanning, working, helpersSay } = require('./events.js');
 const s = {}, say = (type, content, stop_reason) => applyEvent(s, { type, message: { content, stop_reason } });
 assert.deepEqual(say('assistant', [{ type: 'tool_use', id: 'a', name: 'Edit', input: { file_path: '/x/y.js', old_string: 'o', new_string: 'n' } }]), [['cut', 'o'], ['code', 'n']]);
 assert.equal(s.say + ' ' + s.detail, 'It is changing y.js');
@@ -55,4 +55,12 @@ mode('plan'); assert.equal(p.plan, true); mode('auto'); assert.equal(p.plan, fal
 tool('EnterPlanMode'); assert.equal(p.plan, true);
 tool('ExitPlanMode', true); assert.equal(p.plan, true);              // you said no: still planning
 tool('ExitPlanMode'); assert.equal(p.plan, false);
+const ask = t => { applyEvent(p, { type: 'user', permissionMode: 'auto', message: { content: t } }); mode('auto'); return isPlanning(p); };
+assert(ask('Plan: a new shop') && ask('[Request interrupted by user]') && !ask('Start the plan') && !ask('the plan: looks good'));
+applyEvent(p, { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w', name: 'Write', input: { file_path: '/u/.claude/plans/x-drafts/plan-for-review.md' } }] } });
+assert(isPlanning(p));
+const team = [chat, kid, { ...kid, mood: 'wait' }, { ...kid, id: 'b' }];
+assert.equal(working(team, chat, 1e6, ids), 1);                       // not the finished one, not another chat's
+assert.deepEqual([[2, 'It has called for help'], [1, 'It is waiting for you'], [2, 'It has a question for you'], [0, 'It is waiting for you']].map(([count, say]) => helpersSay({ count, say })),
+  ['2 helpers are working', '1 helper is working', 'It has a question for you', 'It is waiting for you']);
 console.log('ok');

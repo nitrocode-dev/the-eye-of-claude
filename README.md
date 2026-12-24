@@ -2,11 +2,12 @@
 
 A creepy little app for Mac and Windows that shows what [Claude Code](https://claude.com/claude-code) is doing right now. Every running chat and helper agent gets its own eye, drawn out of the real code that chat is working on.
 
-![Six eyes, one per chat or agent](docs/dark.jpg)
+![A chat watching over its two helpers](docs/helpers.jpg)
 
 - **The eye shows the mood.** It scans while reading, darts around while working, drifts up while thinking, and looks around your screen and back at you when it is waiting for you.
 - **It reacts.** An eye goes bloodshot when something fails, and slowly shuts when its chat closes. Past 70% of your 5 hour limit, all the eyes get redder and droopier.
-- **It turns green in plan mode,** with the words "plan mode" drifting through the pupil.
+- **It turns green when Claude is planning,** with the words "plan mode" passing through the pupil.
+- **It watches over its helpers.** Helper agents are small eyes in a row under their chat, each with its own code. The big eye looks at whoever is busy, and the number in its pupil is how many are working.
 - **Under each eye:** the chat's name, what it is doing, how long it has been at it, the model and effort, and the code typing itself out.
 - **Along the top:** how much of your 5 hour and weekly limits you have used (see below).
 - **Start at Login** is in the app's menu, off until you turn it on.

@@ -51,6 +51,14 @@ function isAlive(s, now, open) {
   return !s.seen && quiet < Math.min(limit, 6e4);   // never listed: may be a kind of chat that is not, so go by activity
 }
 
+// How many helpers are working for chat `s`.
+const working = (all, s, now, open) => all.filter(k => k.helper && k.id === s.id && k.mood !== 'wait' && isAlive(k, now, open)).length;
+// What to say about a chat: its helpers, if it is doing nothing itself but waiting for them.
+const helpersSay = s => s.count && /^It (is waiting for you|has called for help)$/.test(s.say) ? s.count + (s.count === 1 ? ' helper is working' : ' helpers are working') : s.say || '';
+
+// Is this chat planning? Either in plan mode, or asked with "Plan: ...", which Claude Code does not log as a mode.
+const isPlanning = s => !!(s?.plan || s?.asked);
+
 // Updates session state `s` in place and returns the lines to stream.
 function applyEvent(s, d) {
   if (d.type === 'ai-title') { if (!s.named) s.title = d.aiTitle; return []; }
@@ -69,6 +77,7 @@ function applyEvent(s, d) {
     if (b.type === 'tool_use') {
       const [say, detail, mood, code] = describeTool(b.name, b.input);
       if (b.name === 'EnterPlanMode' || b.name === 'ExitPlanMode') s.planTool = b;
+      if (/[\\/]plans[\\/].*plan-for-review\.md$/.test(b.input?.file_path)) s.asked = true;   // the plan that opens in the sidebar
       if (b.name === 'SubagentHandback') s.handback = b.id;
       s.pending.set(b.id, [say, detail, mood]);
       set(say, detail, mood); out.push(...code);
@@ -86,7 +95,7 @@ function applyEvent(s, d) {
     } else if (b.type === 'text' && d.type === 'user') {
       s.pending.clear();
       if (b.text.startsWith('[Request interrupted')) set('You stopped it', 'It is waiting for you', 'wait');
-      else { set('It heard you', b.text.slice(0, 160), 'think'); out.push(...lines('code', b.text)); }
+      else { s.asked = /^\s*plan:/i.test(b.text); set('It heard you', b.text.slice(0, 160), 'think'); out.push(...lines('code', b.text)); }
     } else if (b.type === 'text') {
       const more = d.message.stop_reason === 'tool_use' || !d.message.stop_reason;
       more ? set('It is speaking', b.text.slice(0, 160), 'think') : set(s.helper ? 'It has finished' : 'It is waiting for you', '', 'wait');
@@ -95,4 +104,4 @@ function applyEvent(s, d) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit, isAlive, tiredness };
+if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit, isAlive, tiredness, isPlanning, working, helpersSay };

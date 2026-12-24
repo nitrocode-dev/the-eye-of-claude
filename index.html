@@ -14,7 +14,7 @@
   #eyes b { display:block; font-weight:400; color:var(--bone) } #eyes b, #eyes span { overflow:hidden; text-overflow:ellipsis } #eyes span { display:block }
   .meta { display:flex; gap:10px; min-height:17px; font-variant-numeric:tabular-nums }
   .meta span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .meta time { flex:none; color:var(--blood) } .meta time:empty { display:none }
-  #eyes .meta { justify-content:center }
+  #eyes .meta { justify-content:center } #eyes .kid .meta { display:none }
   #usage { position:fixed; top:6px; left:50%; transform:translateX(-50%); display:flex; gap:26px; white-space:nowrap; font-size:11px; line-height:18px; padding:0 10px; background:var(--bg); box-shadow:0 0 10px 8px var(--bg); font-variant-numeric:tabular-nums }
   #usage[hidden] { display:none } #usage p { display:flex; align-items:center; gap:8px } #usage small { font-size:inherit; color:var(--rust) }
   #usage u { width:56px; height:6px; background:color-mix(in srgb,var(--rust) 38%,var(--bg)) } #usage s { display:block; height:100%; background:var(--blood) }
@@ -25,7 +25,7 @@
   footer { position:fixed; inset:auto 0 0; height:40%; min-height:220px; padding:0 24px 24px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:32px; align-items:end;
     background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 92%,transparent) 26%,var(--bg) 55%) }
   h1 { font:400 clamp(34px,4.6vw,68px)/1.02 "Bodoni 72","Didot","Bodoni MT",Georgia,serif; letter-spacing:-.01em; text-wrap:balance }
-  footer[hidden] { display:none }
+  footer[hidden] { display:none } footer.kids { height:214px; min-height:0 }
   #detail { margin-top:12px; color:var(--rust); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
   footer .meta { margin-top:4px; color:var(--rust) }
   .pane { position:fixed; background:var(--bg); box-shadow:0 0 16px 10px var(--bg); transition:left .5s,top .5s,width .5s,height .5s,opacity .5s; font-size:11px; line-height:16px }
@@ -50,8 +50,8 @@
 <script id="fs" type="x">
 precision highp float;
 uniform vec2 R, cell; uniform float T, light, N, J;   // N: slots in use, J: strongest jolt
-uniform sampler2D txt, font, words;
-uniform float red[8], plan[8];   // how bloodshot, how far into plan mode
+uniform sampler2D txt, font, words, digits;
+uniform float red[8], plan[8], count[8];   // how bloodshot, how far into plan mode, how many helpers are working
 uniform vec4 A[8], B[8];   // A: centre x,y, size, open   B: gaze x,y, pupil, jolt
 float h(float n){ return fract(sin(n*127.1)*43758.5453); }
 float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -69,7 +69,7 @@ void main(){
   if(J>.0005&&h(band)>=.72){
     for(int i=0;i<8;i++){ if(float(i)>=N) break; if(A[i].z>0.){ vec2 c=(q-A[i].xy)/A[i].z; tear+=B[i].w*exp(-dot(c,c)*1.4); } }
     q.x+=min(tear,1.)*(h(band+3.)-.5)*cell.x*22.; }
-  vec4 a0=vec4(0,0,1,0), b0=vec4(0); float slot=0., near=1e9, sore=0., green=0., sum=0., mine=0.;
+  vec4 a0=vec4(0,0,1,0), b0=vec4(0); float slot=0., near=1e9, sore=0., green=0., sum=0., mine=0., kids=0.;
   for(int i=0;i<8;i++){ if(float(i)>=N) break; if(A[i].z<=0.) continue;
     vec2 c=(q-A[i].xy)/A[i].z; c.y+=c.x*.05;
     float box=length(vec2(max(abs(c.x)-1.,0.),max(max(-A[i].w*.46-c.y,c.y-A[i].w*.33),0.)));
@@ -77,7 +77,7 @@ void main(){
     if(box*A[i].z>near) continue;   // its box is already farther
     float k=max(1.-c.x*c.x,0.), g=max(-A[i].w*.46*pow(k,.8)-c.y,c.y-A[i].w*.33*pow(k,1.05));
     g=length(vec2(max(abs(c.x)-1.,0.),max(g,0.)))*A[i].z;
-    if(g<near){ near=g; a0=A[i]; b0=B[i]; sore=red[i]; mine=plan[i]; slot=float(i); } }
+    if(g<near){ near=g; a0=A[i]; b0=B[i]; sore=red[i]; mine=plan[i]; kids=count[i]; slot=float(i); } }
   float S=a0.z, open=a0.w, dil=b0.z, row=floor(q.y/cell.y), heat, hi; vec2 gaze=b0.xy;
   vec2 p=(q-a0.xy)/S; p.y+=p.x*.05; if(near>1e8) p=vec2(9.);
   
@@ -124,6 +124,10 @@ void main(){
     float pe=length(ip/vec2(mix(.026,.16,dil),mix(.29,.18,dil)));
     ic+=blood*.7*exp(-max(pe-1.,0.)*5.);
     ic*=smoothstep(1.,1.12,pe);
+    if(kids>.5){   // the number of helpers, in the middle of the pupil
+      vec2 c=ip/vec2(.115,.187)+.5;
+      float n=texture2D(digits,vec2((kids+c.x)/10.,c.y)).r;   // read outside any test, or its edges show as a faint box
+      ic+=vec3(.95)*(1.-mine)*smoothstep(1.,.85,pe)*n*step(abs(c.x-.5),.47)*step(abs(c.y-.5),.47); }
     if(mine>.01){   // "plan mode" passes straight through the pupil, two letters in view
       float y=ip.y/.115+.5;
       ic+=vec3(.95)*mine*smoothstep(1.,.85,pe)*step(0.,y)*step(y,1.)*texture2D(words,vec2((ip.x/.07+T*1.5)/10.,y)).r; } }
@@ -134,7 +138,7 @@ void main(){
   if(k>0.&&abs(d)<.2) rim=exp(-abs(d)*46.)*smoothstep(0.,.06,open)*step(.0,k)*smoothstep(0.,.12,k)*(.5+.5*noise(p*30.));
   col=light>.5?mix(col,stain,min(rim*1.3,1.)):col+blood*.55*rim;
   // plan mode: red and green trade places, but light mode's paper stays paper
-  if(green>0.) col=mix(col,col.grb,green/sum*mix(1.,smoothstep(.1,.3,col.r-col.b),light));
+  if(green>0.) col=mix(col,col.grb,(in_?mine:green/sum)*mix(1.,smoothstep(.1,.3,col.r-col.b),light));
   gl_FragColor=vec4(col*(1.-mix(.45,.18,light)*smoothstep(.6,1.5,length((q/R-.5)*2.))),1.);
 }
 </script>
@@ -186,11 +190,15 @@ function show() {
   if (!newest) return;
   if (!live.length && !open) live = [newest];               // cannot tell what is open: the last eye never closes
   for (const [p, s] of sessions) if (s.last && now - s.last > 9e5 && p !== newest[0] && !live.some(([q]) => q === p)) sessions.delete(p);
-  for (const [, s] of sessions) s.look = s.mood !== 'wait' && now - s.last > 6e5 ? 'sleep' : s.mood;
+  const all = [...sessions.values()];
+  for (const s of all) {
+    s.count = s.helper ? 0 : working(all, s, now, open);
+    s.look = s.mood !== 'wait' && now - s.last > 6e5 ? (s.count ? 'think' : 'sleep') : s.mood;   // waiting for its helpers is not sleeping
+  }
 
   for (const e of slots) if (e) e.closing = !live.some(([p]) => p === e.path);
   let hidden = 0;
-  for (const [p] of live) {
+  for (const [p] of live.sort((a, b) => !!a[1].helper - !!b[1].helper)) {   // chats before helpers, so a helper finds its chat
     if (slots.some(e => e?.path === p)) continue;
     const i = slots.indexOf(null); if (i < 0) { hidden++; continue; }
     const el = document.createElement('li'); el.innerHTML = '<b></b><span></span><div class="meta"><time></time><span></span></div>'; $('eyes').append(el);
@@ -205,42 +213,63 @@ function show() {
     if (blocks[i] !== p) { blocks[i] = p; for (let r = 0; r < 16; r++) putRow(pick(p), 0, p, i, r); }
   });
   put($('more'), hidden ? hidden + ' more hidden' : '');
-  $('solo').classList.toggle('plan', used.length === 1 && !!sessions.get(used[0].path)?.plan);
-  $('solo').hidden = used.length > 1; $('solo').classList.toggle('live', used.length === 1);
+  const heads = used.filter(e => !bossOf(e)), one = heads.length === 1;   // one chat, with or without helpers, gets the big words
+  $('solo').classList.toggle('plan', one && isPlanning(sessions.get(heads[0].path)));
+  $('solo').hidden = heads.length > 1; $('solo').classList.toggle('live', one);
   if (!used.length) { put($('say'), 'It is asleep'); put($('detail'), 'No Claude chats are open'); put($('clock'), ''); put($('model'), ''); }
   for (const e of used) {
     e.pane.style.opacity = e.closing ? 0 : 1;
     const x = sessions.get(e.path); if (!x) continue;
-    e.el.classList.toggle('plan', !!x.plan); e.pane.classList.toggle('plan', !!x.plan);
-    const quiet = x.look === 'sleep', sec = Math.max(0, Math.round((now - x.since) / 1000));
+    e.el.classList.toggle('plan', isPlanning(x)); e.pane.classList.toggle('plan', isPlanning(x));
+    e.count = Math.min(x.count, 9);
+    const said = helpersSay(x), detail = said === x.say ? x.detail : '', quiet = x.look === 'sleep', sec = Math.max(0, Math.round((now - x.since) / 1000));
     const clock = x.mood !== 'wait' && !quiet ? (sec > 59 ? Math.floor(sec / 60) + ' min ' : '') + sec % 60 + ' s' : '';
-    const [name, doing, meta] = e.el.children, [time, model] = meta.children, short = (x.say || '').replace(/^It (is|has( a)?) /, '');
-    put(name, x.title); put(doing, quiet ? 'gone quiet' : short + (x.detail ? ': ' + x.detail : '')); put(time, clock);
+    const [name, doing, meta] = e.el.children, [time, model] = meta.children, short = said.replace(/^It (is|has( a)?) /, '').replace(/ (is|are) working$/, ' working');
+    put(name, x.title); put(doing, quiet ? 'gone quiet' : short + (detail ? ': ' + detail : '')); put(time, clock);
     const brain = (x.model || '') + (x.effort ? ', ' + x.effort + (e.narrow ? '' : ' effort') : ''); put(model, brain);
-    if (used.length === 1) { put($('say'), quiet ? 'It has gone quiet' : x.say); put($('detail'), x.detail || x.title); put($('clock'), clock); put($('model'), brain); }
+    if (one && e === heads[0]) { put($('say'), quiet ? 'It has gone quiet' : said); put($('detail'), detail || x.title); put($('clock'), clock); put($('model'), brain); }
   }
 }
 
-// Biggest eyes that fit: try every column count. Several eyes share the whole window, each with its name and code below;
-// a lone eye leaves the bottom for the big words and its code.
+// The eye of the chat this helper works for, if that has one.
+const bossOf = e => { const s = sessions.get(e.path); if (s?.helper) e.boss = slots.find(b => b && b !== e && b.path.endsWith('/' + s.id + '.jsonl')); return slots.includes(e.boss) ? e.boss : null; };
+
+// Biggest eyes that fit: try every column count. Several chats share the whole window, each with its name and code below;
+// a lone one leaves the bottom for the big words and its code. Helpers are small eyes in a row under their chat's.
 function place() {
-  const list = slots.filter(Boolean), n = list.length; if (!n) return;
-  const W = innerWidth, top = 38, solo = n === 1, H = innerHeight * (solo ? .62 : 1) - top - (solo ? 0 : 14), label = solo ? 20 : 66;
+  const used = slots.filter(Boolean), list = used.filter(e => !bossOf(e)), n = list.length; if (!n) return;
+  for (const e of list) e.kids = used.filter(k => k.boss === e);
+  const busy = list.some(e => e.kids.length), most = Math.max(...list.map(e => e.kids.length)), small = .34;
+  const W = innerWidth, top = 38, solo = n === 1, foot = 190, label = solo ? (busy ? 6 : 20) : 66;
+  const H = solo ? (busy ? innerHeight - foot : innerHeight * .62) - top : innerHeight - top - 14;
   let best = { S: 0 };
   for (let cols = 1; cols <= n; cols++) {
-    const rows = Math.ceil(n / cols), rh = H / rows, code = solo ? 0 : Math.max(70, rh * .3);
-    const S = Math.min(W / cols * .46, (rh - label - code) / .82);
-    if (S > best.S) best = { S, cols, rows, rh };
+    const rows = Math.ceil(n / cols), rh = H / rows, lines = busy ? Math.min(2, Math.ceil(most * 170 / (W / cols - 20))) : 0;
+    let own = solo ? 0 : busy ? Math.max(50, rh * .11) : Math.max(70, rh * .3), theirs = Math.max(66, rh * .2 / (lines || 1));
+    const fit = () => Math.min(W / cols * .46, (rh - label - own - lines * (theirs + 74)) / (.82 * (1 + small * lines)));
+    let S = fit(); if (busy && S < 60) { own = solo ? 0 : 20; theirs = 0; S = Math.max(fit(), 30); }   // no room: eyes and names first, code last
+    if (S > best.S) best = { S, cols, rows, rh, own, theirs, lines };
   }
+  $('solo').classList.toggle('kids', solo && busy);
+  const put = (e, x, y, S, w, h, left, up) => {
+    Object.assign(e, { S, tx: x, ty: y }); e.x ??= x; e.y ??= y; e.s ??= S;
+    Object.assign(e.pane.style, { width: w + 'px', height: Math.max(h, 0) + 'px', left: left + 'px', top: up + 'px', visibility: h < 16 ? 'hidden' : '' });
+  };
   list.forEach((e, i) => {
-    const r = Math.floor(i / best.cols), inRow = Math.min(best.cols, n - r * best.cols), cell = W / inRow, y = top + best.rh * r + best.S * .82;
-    e.S = best.S * (!solo && sessions.get(e.path)?.helper ? .8 : 1);
-    e.tx = cell * (i % best.cols + .5); e.ty = y - e.S * .36;
-    e.x ??= e.tx; e.y ??= e.ty; e.s ??= e.S;
-    e.el.hidden = solo; e.el.style.maxWidth = Math.min(cell - 12, best.S * 2.1) + 'px'; e.narrow = !solo && cell < 300;
+    const r = Math.floor(i / best.cols), inRow = Math.min(best.cols, n - r * best.cols), cell = W / inRow, x = cell * (i % best.cols + .5), y = top + best.rh * r + best.S * .82;
+    const S = best.S * (!solo && sessions.get(e.path)?.helper ? .8 : 1);
+    e.el.hidden = solo; e.el.classList.remove('kid'); e.el.style.maxWidth = Math.min(cell - 12, best.S * 2.1) + 'px'; e.narrow = !solo && cell < 300;
     e.pane.classList.toggle('solo', solo);
-    const w = solo ? W * .51 - 24 : Math.min(cell - 44, 620), h = solo ? Math.min(300, innerHeight * .4 - 24) : best.rh - best.S * .82 - label - 14;
-    Object.assign(e.pane.style, { width: w + 'px', height: h + 'px', left: (solo ? W - 24 - w : e.tx - w / 2) + 'px', top: (solo ? innerHeight - 24 - h : y + label) + 'px' });
+    const w = solo ? W * .51 - 24 : Math.min(cell - 44, 620), below = best.rh - best.S * .82 - label;
+    const h = solo ? (busy ? foot - 40 : Math.min(300, innerHeight * .4 - 24)) : e.kids.length ? best.own - 10 : below - 14;
+    put(e, x, y - S * .36, S, w, h, solo ? W - 24 - w : x - w / 2, solo ? innerHeight - 24 - h : y + label);
+    const s = best.S * small, line = s * .82 + 74 + best.theirs, each = Math.ceil(e.kids.length / Math.max(best.lines, 1));
+    e.kids.forEach((k, j) => {
+      const l = Math.floor(j / each), across = Math.min(each, e.kids.length - l * each), gap = Math.min((cell - 20) / across, Math.max(s * 2.5, solo ? 400 : 215));
+      const kx = x + (j % each - (across - 1) / 2) * gap, ky = y + label + best.own + l * line + 18 + s * .46;
+      k.el.hidden = false; k.el.classList.add('kid'); k.el.style.maxWidth = gap - 10 + 'px'; k.narrow = true; k.pane.classList.remove('solo');
+      put(k, kx, ky, s, gap - 28, best.theirs - 6, kx - gap / 2 + 14, ky + s * .36 + 46);
+    });
   });
 }
 addEventListener('resize', place);
@@ -312,7 +341,7 @@ gl.linkProgram(pr); gl.useProgram(pr);
 gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 gl.enableVertexAttribArray(0); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
-const U = n => gl.getUniformLocation(pr, n), u = Object.fromEntries(['R', 'cell', 'T', 'light', 'N', 'J', 'red', 'plan', 'A', 'B', 'txt', 'font', 'words'].map(n => [n, U(n)]));
+const U = n => gl.getUniformLocation(pr, n), u = Object.fromEntries(['R', 'cell', 'T', 'light', 'N', 'J', 'red', 'plan', 'count', 'A', 'B', 'txt', 'font', 'words', 'digits'].map(n => [n, U(n)]));
 const tex = (unit, f) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f);
   for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); };
@@ -321,13 +350,17 @@ tex(1, gl.LINEAR);
   const x = a.getContext('2d'); x.fillRect(0, 0, a.width, a.height); x.fillStyle = '#fff'; x.font = 'bold 44px Menlo,Consolas,monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
   for (let i = 1; i < 95; i++) x.fillText(String.fromCharCode(32 + i), (i % 16 + .5) * W, (Math.floor(i / 16) + .52) * H);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a); }
-tex(2, gl.LINEAR);
-{ const a = document.createElement('canvas'), W = 78.8, H = 128; a.width = 1024; a.height = H;   // 'plan mode' and a space, like Claude Code's own text
+// Ten letters in a row, thin like Claude Code's own text.
+function letters(unit, text) {
+  tex(unit, gl.LINEAR);
+  const a = document.createElement('canvas'), W = 78.8, H = 128; a.width = 1024; a.height = H;
   const x = a.getContext('2d'); x.fillRect(0, 0, 1024, H); x.scale(1024 / (W * 10), 1); x.fillStyle = '#fff'; x.font = '118px ui-monospace,Menlo,Consolas,monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  [...'plan mode'].forEach((c, i) => x.fillText(c, (i + .5) * W, H * .5));
+  [...text].forEach((c, i) => x.fillText(c, (i + .5) * W, H * .5));
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.generateMipmap(gl.TEXTURE_2D);   // mipmaps keep it clean in small eyes
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); }
-tex(0, gl.NEAREST); gl.uniform1i(u.txt, 0); gl.uniform1i(u.font, 1); gl.uniform1i(u.words, 2);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+}
+letters(2, 'plan mode '); letters(3, '0123456789');
+tex(0, gl.NEAREST); gl.uniform1i(u.txt, 0); gl.uniform1i(u.font, 1); gl.uniform1i(u.words, 2); gl.uniform1i(u.digits, 3);
 
 const looks = {   // open, pupil width, where it looks
   wait:  [1.0, .75, t => { const i = Math.floor(t / 1.3); return i % 3 ? [Math.sin(i * 12.9) * .36, Math.sin(i * 7.3) * .11] : [0, 0]; }],   // around the screen, then back at you
@@ -335,7 +368,58 @@ const looks = {   // open, pupil width, where it looks
   read:  [.85, .15, t => [((t * .55) % 1) * .6 - .3, .04]],                    // scanning lines
   work:  [.95, .02, t => { const i = Math.floor(t * 1.4); return [Math.sin(i * 12.9) * .32, Math.sin(i * 7.3) * .09]; }],
   sleep: [.10, .5, () => [0, .1]] };
-const A = new Float32Array(32), B = new Float32Array(32), red = new Float32Array(8), plan = new Float32Array(8);
+// ---- how a chat and its helpers look around -----------------------------
+const rnd = (a, b) => a + Math.random() * (b - a), pickOne = l => l[Math.floor(Math.random() * l.length)];
+// One quick move of the eye: speeds up, slows down, lands slightly short, then settles. Far looks take longer.
+function saccade(e, x, y) {
+  const g = e.g, d = Math.hypot(x - g.x, y - g.y); if (d < .004) return;
+  const short = d > .12 ? rnd(.90, .97) : 1;
+  Object.assign(g, { x0: g.x, y0: g.y, x1: g.x + (x - g.x) * short, y1: g.y + (y - g.y) * short, t0: T, len: .07 + d * .42, fix: short < 1 ? [x, y, T + .07 + d * .42 + rnd(.09, .2)] : null });
+  if (d > .22 && Math.random() < .45) e.blink = .11;             // eyes often blink on a big turn
+}
+function moveEye(e) {
+  const g = e.g, u = Math.min(Math.max((T - g.t0) / g.len, 0), 1), k = u * u * u * (u * (6 * u - 15) + 10);
+  g.x = g.x0 + (g.x1 - g.x0) * k; g.y = g.y0 + (g.y1 - g.y0) * k;
+  if (g.fix && T > g.fix[2]) { const [x, y] = g.fix; g.fix = null; Object.assign(g, { x0: g.x, y0: g.y, x1: x, y1: y, t0: T, len: .09 }); }
+  const s = e.seed ??= Math.random() * 99;                       // never perfectly still
+  e.gx = g.x + .0035 * Math.sin(T * 1.3 + s) + .0025 * Math.sin(T * 2.9 + s * 2); e.gy = g.y + .003 * Math.sin(T * 1.1 + s * 3) + .002 * Math.sin(T * 3.7 + s);
+  e.lookAt = [e.gx, e.gy];
+  e.lid = (e.lid ?? 1) + (1 - Math.max(0, g.y) * 1.5 + (e.surprise > T ? .06 : 0) - (e.lid ?? 1)) * .15;   // lids follow the eye down, lift a little when something happens
+}
+const ready = e => e.g ??= { x: 0, y: 0, x0: 0, y0: 0, x1: 0, y1: 0, t0: T, len: .1, next: 0 };
+// While watching or reading: short stops along a line, then back to the next one.
+function read(e, cx, cy, width) {
+  const g = e.g; if (T < g.next) return;
+  g.col = (g.col ?? 0) + rnd(.22, .5); if (g.col > 1 || Math.random() < .12) { g.col = rnd(0, .15); g.row = rnd(-.012, .014); }
+  saccade(e, cx + (g.col - .5) * width, cy + (g.row ?? 0)); g.next = T + (Math.random() < .15 ? rnd(.7, 1.3) : rnd(.18, .5));
+}
+// A chat's eye while it has helpers: watches whoever just did something, checks on the others, now and then looks at its own code or at you.
+function supervise(m) {
+  ready(m); const l = m.kids.filter(e => !e.closing);
+  for (const e of m.kids) if (e.jolt > .8 && T - (e.did ?? -9) > .5) { e.did = T; if (!m.notice && e !== m.watch && Math.random() < .6) m.notice = [e, T + rnd(.18, .6)]; }   // sees it a moment later, or misses it
+  const leaving = m.kids.find(e => e.closing && e.open > .15); if (leaving && m.watch !== leaving && !m.notice) m.notice = [leaving, T + rnd(.1, .3)];
+  if (m.watch?.closing && m.watch.open < .1 && m.until > T + .5) m.until = T + rnd(.15, .5);   // gone: do not stare at the empty spot
+  let go = null;
+  if (m.notice && T > m.notice[1]) { if (T - (m.since ?? -9) > .7) { go = m.notice[0]; m.surprise = T + .5; } m.notice = null; }
+  if (!go && T > (m.until ?? 0)) {
+    const r = Math.random();
+    if (r < .13) go = 'you'; else if (r < .22) go = 'own'; else { const o = l.filter(e => e !== m.watch), fresh = o.filter(e => T - (e.did ?? -9) < 3); go = pickOne(fresh.length && Math.random() < .7 ? fresh : o.length ? o : l) || 'you'; }
+  }
+  if (go) { m.watch = go; m.since = T; m.g.next = 0; m.g.col = rnd(0, .3); m.reach = rnd(.84, 1); m.until = T + (go === 'you' ? rnd(.7, 1.6) : go === 'own' ? rnd(.9, 2) : Math.random() < .25 ? rnd(3.5, 6) : rnd(1.1, 3)); }
+  const w = m.watch; m.jolt = 0;                                 // no glitch, it would break up the number
+  if (w === 'you' || !w) { if (T > m.g.next) { saccade(m, rnd(-.012, .012), rnd(-.01, .01)); m.g.next = T + rnd(.5, 1.2); } }
+  else if (w === 'own') read(m, m.el.hidden ? .22 : 0, .10, .07);
+  else { const dx = w.x - m.x, dy = w.y - m.y, n = Math.hypot(dx, dy) || 1; read(m, dx / n * .34 * m.reach, Math.min(.115, dy / n * .125) * m.reach, .05); }
+  moveEye(m);
+}
+function helperGaze(e, m) {   // a helper reads its own code, stops to think, and sometimes looks up at its chat's eye
+  ready(e);
+  if (T > (e.until ?? 0)) { const r = Math.random(); e.act = r < .12 ? 'up' : r < .3 ? 'think' : 'read'; e.until = T + (e.act === 'up' ? rnd(.5, 1.2) : e.act === 'think' ? rnd(.8, 1.8) : rnd(1.8, 5)); e.g.next = 0; e.spot = [rnd(-.2, .2), rnd(-.12, -.03)]; e.at = rnd(-.07, .07); }
+  if (e.act === 'read') read(e, e.at, .07, .26);
+  else if (T > e.g.next) { const dx = m.x - e.x, dy = m.y - e.y, n = Math.hypot(dx, dy) || 1, [x, y] = e.act === 'up' ? [dx / n * .32, dy / n * .16] : e.spot; saccade(e, x + rnd(-.01, .01), y + rnd(-.008, .008)); e.g.next = T + rnd(.4, 1); }
+  moveEye(e);
+}
+const A = new Float32Array(32), B = new Float32Array(32), red = new Float32Array(8), plan = new Float32Array(8), count = new Float32Array(8);
 let tired = 0;
 let prev = performance.now(), T = 0, swap = 0;
 function frame(ms) {
@@ -349,22 +433,24 @@ function frame(ms) {
   slots.forEach((e, i) => {
     if (!e) { A.fill(0, i * 4, i * 4 + 4); return; }
     type(e, dt);
-    const [o, dl, at] = looks[sessions.get(e.path)?.look || 'sleep'], [x, y] = at(T + e.t);
+    const look = sessions.get(e.path)?.look || 'sleep', [o, dl, at] = looks[look], boss = slots.includes(e.boss) && e.boss;
+    if (boss && look !== 'sleep' && look !== 'wait') helperGaze(e, boss); else if (e.kids?.length) supervise(e); else { e.lookAt = null; e.lid = 1; }
+    const [x, y] = e.lookAt || at(T + e.t);
     if ((e.blink -= dt) < 0) e.blink = 3 + Math.random() * 6;
     const shut = e.closing || e.blink < .13 + tired * .35;   // tired eyes blink slower and hang half shut
-    e.open += ((shut ? 0 : o * (1 - tired * .45)) - e.open) * ease(e.closing ? 1.2 : shut ? 40 : 9);
-    e.dil += (dl - e.dil) * ease(5); e.gx += (x - e.gx) * ease(14); e.gy += (y - e.gy) * ease(14); e.jolt *= Math.exp(-dt * 7); e.sore = Math.max(0, e.sore - dt / 10);
+    e.open += ((shut ? 0 : o * (e.lid ?? 1) * (1 - tired * .45)) - e.open) * ease(e.closing ? 1.2 : shut ? 40 : 9);
+    count[i] = e.count || 0; e.dil += ((e.count ? .455 + .03 * Math.sin(T * .37) + .015 * Math.sin(T * 1.13) : dl) - e.dil) * ease(5); e.gx += (x - e.gx) * ease(14); e.gy += (y - e.gy) * ease(14); e.jolt *= Math.exp(-dt * 7); e.sore = Math.max(0, e.sore - dt / 10);
     e.x += (e.tx - e.x) * ease(5); e.y += (e.ty - e.y) * ease(5); e.s += (e.S - e.s) * ease(5);
     if (e.closing && e.open < .01) { e.el.remove(); e.pane.remove(); slots[i] = null; place(); show(); return; }
     e.el.style.transform = `translate(${e.x}px,${e.y + e.s * .36}px) translateX(-50%)`;
     A.set([e.x * dpr, e.y * dpr, e.s * dpr, e.open], i * 4); B.set([e.gx, e.gy, e.dil, e.jolt], i * 4); red[i] = Math.max(e.sore, tired * .7);
-    plan[i] = e.plan += ((sessions.get(e.path)?.plan ? 1 : 0) - e.plan) * ease(4);
+    plan[i] = e.plan += ((isPlanning(sessions.get(e.path)) ? 1 : 0) - e.plan) * ease(4);
   });
   const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 256, 128, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, grid);
   gl.uniform2f(u.R, w, h); gl.uniform2f(u.cell, 7 * dpr, 12 * dpr);
-  gl.uniform1f(u.T, T); gl.uniform1f(u.light, document.documentElement.dataset.theme === 'light' ? 1 : 0); gl.uniform1f(u.N, slots.findLastIndex(Boolean) + 1); gl.uniform1f(u.J, Math.max(0, ...slots.map(e => e?.jolt || 0))); gl.uniform1fv(u.red, red); gl.uniform1fv(u.plan, plan); gl.uniform4fv(u.A, A); gl.uniform4fv(u.B, B);
+  gl.uniform1f(u.T, T); gl.uniform1f(u.light, document.documentElement.dataset.theme === 'light' ? 1 : 0); gl.uniform1f(u.N, slots.findLastIndex(Boolean) + 1); gl.uniform1f(u.J, Math.max(0, ...slots.map(e => e?.jolt || 0))); gl.uniform1fv(u.red, red); gl.uniform1fv(u.plan, plan); gl.uniform1fv(u.count, count); gl.uniform4fv(u.A, A); gl.uniform4fv(u.B, B);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 requestAnimationFrame(frame);
