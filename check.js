@@ -26,6 +26,10 @@ assert.deepEqual(['claude-opus-5-6', 'claude-haiku-5-5-20261001', 'claude-fable-
   ['Opus 5.6', 'Haiku 5.5', 'Fable 5', 'Sonnet 5', 'Opus 5.6', 'other']);
 applyEvent(h, { type: 'assistant', effort: 'high', message: { model: 'claude-opus-5-6', content: [] } }); assert.equal(h.model + h.effort, 'Opus 5.6high');
 applyEvent(h, { type: 'assistant', message: { model: '<synthetic>', content: [] } }); assert.equal(h.model, 'Opus 5.6');
+const done = { helper: true }, hand = (type, block) => applyEvent(done, { type, message: { content: [block] } });
+hand('assistant', { type: 'tool_use', id: 'r', name: 'SubagentHandback', input: {} }); hand('user', { type: 'tool_result', tool_use_id: 'r', content: 'delivered' });
+assert.equal(done.say + done.mood, 'It has finishedwait');
+hand('user', { type: 'text', text: 'one more thing' }); assert.equal(done.mood, 'think');   // sent back to work
 const lim = (used_percentage, resets_at) => ({ used_percentage, resets_at }), now45 = lim(45, 10000);
 assert.equal(newerLimit(now45, lim(40, 10000)), now45);              // idle chat repeating an old number
 assert.equal(newerLimit(now45, lim(90, 1000)), now45);               // from an earlier window

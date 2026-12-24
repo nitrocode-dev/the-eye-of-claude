@@ -65,12 +65,14 @@ function applyEvent(s, d) {
   for (const b of typeof c === 'string' ? [{ type: 'text', text: c }] : c || []) {
     if (b.type === 'tool_use') {
       const [say, detail, mood, code] = describeTool(b.name, b.input);
+      if (b.name === 'SubagentHandback') s.handback = b.id;
       s.pending.set(b.id, [say, detail, mood]);
       set(say, detail, mood); out.push(...code);
     } else if (b.type === 'tool_result') {
       s.pending.delete(b.tool_use_id);
       const left = [...s.pending.values()].pop();
-      left ? set(...left) : set('It is thinking', '', 'think');
+      if (b.tool_use_id === s.handback && !b.is_error) set('It has finished', '', 'wait');   // its report is in, a helper's last step
+      else left ? set(...left) : set('It is thinking', '', 'think');
       const r = b.content, text = typeof r === 'string' ? r : (r || []).map(x => x.text || '').join('\n');
       if (b.is_error && !text.startsWith("The user doesn't want")) s.fails = (s.fails || 0) + 1;   // you saying no is not a failure
       out.push(...lines('out', text));
