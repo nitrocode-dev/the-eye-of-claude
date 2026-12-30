@@ -1,5 +1,5 @@
 // node check.js
-const assert = require('assert'), { applyEvent, modelName, newerLimit, isAlive, tiredness, isPlanning, working, helpersSay } = require('./events.js');
+const assert = require('assert'), { applyEvent, modelName, newerLimit, isAlive, tiredness, isPlanning, working, helpersSay, readWindow, ownerOf, steps } = require('./events.js');
 const s = {}, say = (type, content, stop_reason) => applyEvent(s, { type, message: { content, stop_reason } });
 assert.deepEqual(say('assistant', [{ type: 'tool_use', id: 'a', name: 'Edit', input: { file_path: '/x/y.js', old_string: 'o', new_string: 'n' } }]), [['cut', 'o'], ['code', 'n']]);
 assert.equal(s.say + ' ' + s.detail, 'It is changing y.js');
@@ -63,4 +63,16 @@ const team = [chat, kid, { ...kid, mood: 'wait' }, { ...kid, id: 'b' }];
 assert.equal(working(team, chat, 1e6, ids), 1);                       // not the finished one, not another chat's
 assert.deepEqual([[2, 'It has called for help'], [1, 'It is waiting for you'], [2, 'It has a question for you'], [0, 'It is waiting for you']].map(([count, say]) => helpersSay({ count, say })),
   ['2 helpers are working', '1 helper is working', 'It has a question for you', 'It is waiting for you']);
+const win = (...more) => [['AXHeading', 'You said: hi'], ['AXStaticText', 'You said: hi'], ['AXStaticText', 'hi there'], ['AXStaticText', '1:43 AM'], ['AXStaticText', '3 subagents working'], ['AXTextArea', ''], ...more];
+const cloud = [['AXPopUpButton', 'Environment: Cloud'], ['AXPopUpButton', 'Model: Opus 5.6 High'], ['AXStaticText', 'Permission mode: Plan mode'], ['AXGroup', 'Background tasks'], ['AXButton', 'Stop all'], ['AXButton', 'Horses, View transcript'], ['AXButton', 'play horse_info.gd'], ['AXButton', 'ls'], ['AXButton', 'Show more'], ['AXButton', '244 finished , 10 failed'], ['AXButton', 'horse later']];
+assert.deepEqual(readWindow('My game \u2014 Claude', win(...cloud)), { title: 'My game', model: 'Opus 5.6 High', plan: true, count: 3, names: ['Horses'], commands: ['play horse_info.gd'], lines: [['code', 'hi there']] });
+assert.equal(readWindow('x', win(['AXPopUpButton', 'Environment: Local'])), null);   // that one has a log
+assert.equal(readWindow('Claude', [['AXTextArea', '']]), null);
+assert.deepEqual(['x/village_b1', 'river at night', 'ls'].map(c => ownerOf(c, ['Villages and towns', 'Night rides', 'River'])), [0, -1, -1]);
+assert.deepEqual(steps('cd /home/a/b; S=/tmp/x; $S/play.sh "$PWD" $S/night_b 4 && ls sounds/*.wav').map(l => l[1]), ['play.sh "$PWD" night_b 4', 'ls sounds/*.wav']);
+assert.deepEqual(steps('cd /a'), [['code', 'cd /a']]);
+const own = {}, crew = ['Bug hunter', 'River and rescue scene'];
+assert.deepEqual(['cd worktrees/agent-a1; ./bugs_nodes', 'cd worktrees/agent-a1; ls', 'extends SceneTree'].map(c => ownerOf(c, crew, own)), [0, 0, -1]);   // unclear: nobody
+assert(isAlive({ id: 'a', last: 1, desktop: true }, 3e6, ids) && !isAlive({ id: 'a', last: 1, desktop: true }, 4e6, ids));   // left alone for an hour
+assert(isAlive({ screen: true, last: 0 }, 9e9, none));
 console.log('ok');

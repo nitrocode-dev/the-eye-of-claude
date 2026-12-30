@@ -60,13 +60,13 @@ The usage bars read `~/.cache/claude-statusbar/last_stdin.json`, a file saved by
 
 ## Privacy
 
-The app only reads files on your Mac: the chat logs in `~/.claude/projects` and the usage file above. None of it leaves your Mac. The only time the app goes online is the update check, a plain request to GitHub that says nothing about you or your chats.
+The app only reads, and changes nothing: the chat logs in `~/.claude/projects` and the usage file above. If you turn on cloud chats, it also reads the text in the Claude app's window, but not what you are typing there. None of it leaves your Mac. The only time the app goes online is the update check, a plain request to GitHub that says nothing about you or your chats.
 
 It does put whatever Claude reads or writes on screen, including any passwords or keys, so think before you share your screen.
 
 ## Good to know
 
-- Works with Claude Code in a terminal and in the Code tab of the Claude desktop app. Normal Claude chats and Cowork do not save logs it can read, so they get no eye. On a Mac you can turn off eyes for desktop app chats with **Show Desktop App Chats** in the app's menu.
+- Works with Claude Code in a terminal and in the Code tab of the Claude desktop app. Chats that run in the cloud save no logs on your computer. On a Mac, **Show Cloud Chats Open in the Claude App** in the app's menu gives the one open in the Claude window an eye, by reading that window's text. It needs the Accessibility permission, which macOS asks for again after each update, shows one such chat at a time, and unfolds the chat's list of background tasks once, to see every helper. The list does not say who runs which command, so the app matches them by name. A chat in the desktop app loses its eye after an hour of quiet, until you use it again. On Windows they get no eye. On a Mac you can turn off eyes for desktop app chats with **Show Desktop App Chats** in the app's menu.
 - Code shows up just after Claude writes it, because Claude Code saves each step once it is finished.
 - The logs do not say when Claude is waiting for a permission, so the eye keeps saying it is running a command.
 - The log format is not documented, so a Claude Code update could break things. The parsing is all in `events.js`; `node check.js` runs its tests.

@@ -97,6 +97,62 @@ final class LogFollower {
     }
 }
 
+/// Reads the text in the Claude app's window, for chats that run in the cloud and leave no log here. Needs the Accessibility permission.
+final class ClaudeWindow {
+    private let queue = DispatchQueue(label: "claude window", qos: .utility)
+    private var timer: DispatchSourceTimer?
+    private var target: (pid: pid_t, app: AXUIElement)?
+    private var unfolded: Set<String> = []
+    var onText: ((String, [[String]]?) -> Void)?
+
+    func start() {
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now(), repeating: 3, leeway: .milliseconds(500))
+        t.setEventHandler { [weak self] in self?.tick() }
+        t.resume(); timer = t
+    }
+
+    func stop() {
+        timer?.cancel(); timer = nil
+        queue.sync { if let target { AXUIElementSetAttributeValue(target.app, "AXManualAccessibility" as CFString, kCFBooleanFalse) }; target = nil }
+        onText?("", nil)
+    }
+
+    private func get(_ e: AXUIElement, _ key: String) -> CFTypeRef? {
+        var v: CFTypeRef?
+        return AXUIElementCopyAttributeValue(e, key as CFString, &v) == .success ? v : nil
+    }
+
+    private func tick() {
+        guard AXIsProcessTrusted(), let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.anthropic.claudefordesktop").first?.processIdentifier else { onText?("", nil); return }
+        if target?.pid != pid {
+            let app = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(app, 1)
+            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)   // Electron keeps its text to itself until asked
+            target = (pid, app)
+        }
+        guard let app = target?.app, let window = get(app, "AXMainWindow") ?? get(app, "AXFocusedWindow"), CFGetTypeID(window) == AXUIElementGetTypeID() else { onText?("", nil); return }
+        var items: [[String]] = [], count = 0, inTasks = false, more: AXUIElement?
+        func walk(_ e: AXUIElement, _ depth: Int) {
+            count += 1
+            guard count < 8000, depth < 90 else { return }   // shortcut: a longer window is cut off, raise if one ever is
+            let role = get(e, "AXRole") as? String ?? ""
+            for key in role == "AXStaticText" ? ["AXValue"] : role == "AXTextArea" ? [] : ["AXTitle", "AXDescription"] {   // never what you are typing
+                if let s = get(e, key) as? String, !s.isEmpty { items.append([role, s]); break }
+            }
+            if role == "AXTextArea" { items.append([role, ""]); return }
+            if role == "AXGroup", let name = items.last, name[0] == role { inTasks = name[1] == "Background tasks" }
+            if inTasks, role == "AXButton", items.last == [role, "Show more"] { more = e }
+            for c in get(e, "AXChildren") as? [AXUIElement] ?? [] { walk(c, depth + 1) }
+        }
+        walk(window as! AXUIElement, 0)
+        let title = get(window as! AXUIElement, "AXTitle") as? String ?? ""
+        // The list of helpers is folded after a few. Unfold it once per chat, so it stays folded if you fold it again.
+        if let more, unfolded.insert(title).inserted { AXUIElementPerformAction(more, "AXPress" as CFString) }
+        onText?(title, items)
+    }
+}
+
 /// Brings the window a chat runs in to the front: its terminal, or the Claude desktop app.
 enum ChatWindow {
     private static let scripts = [
@@ -155,6 +211,7 @@ enum ChatWindow {
     }
 
     static func show(_ id: String) {
+        if id.hasPrefix("screen:") { NSRunningApplication.runningApplications(withBundleIdentifier: "com.anthropic.claudefordesktop").first?.activate(options: []); return }
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/sessions")
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
         var desktop = false
@@ -205,6 +262,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     var window: NSWindow!
     var web: WKWebView!
     let follower = LogFollower()
+    let claudeWindow = ClaudeWindow()
     let queue = DispatchQueue(label: "logs", qos: .utility)
     var timer: DispatchSourceTimer?
     let themeButton = NSButton(frame: NSRect(x: 0, y: 0, width: 40, height: 28))
@@ -295,11 +353,31 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         applyDesktop()
     }
 
+    @objc func toggleCloud() {
+        let on = !UserDefaults.standard.bool(forKey: "cloudChats")
+        UserDefaults.standard.set(on, forKey: "cloudChats")
+        if on { askToRead(); claudeWindow.start() } else { claudeWindow.stop() }
+    }
+
+    /// macOS shows its own question, and only if the permission is missing.
+    func askToRead() {
+        guard !AXIsProcessTrusted() else { return }
+        // After an update the old permission still looks switched on but no longer counts, so clear this app's entry before asking.
+        let reset = Process()
+        reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        reset.arguments = ["reset", "Accessibility", Bundle.main.bundleIdentifier ?? "local.claudewatcher"]
+        if (try? reset.run()) != nil { reset.waitUntilExit() }
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    }
+
+    func applicationWillTerminate(_ n: Notification) { claudeWindow.onText = nil; claudeWindow.stop() }
+
     func applyDesktop() { web.evaluateJavaScript("terminalOnly = \(UserDefaults.standard.bool(forKey: "terminalOnly")); show()") }
 
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleLight) { item.state = UserDefaults.standard.bool(forKey: "light") ? .on : .off }
         if item.action == #selector(toggleDesktop) { item.state = UserDefaults.standard.bool(forKey: "terminalOnly") ? .off : .on }
+        if item.action == #selector(toggleCloud) { item.state = UserDefaults.standard.bool(forKey: "cloudChats") ? .on : .off }
         if item.action == #selector(toggleLogin) { item.state = SMAppService.mainApp.status == .enabled ? .on : .off }
         return true
     }
@@ -339,6 +417,12 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 w.callAsyncJavaScript("usage(json, when)", arguments: ["json": json, "when": when], in: nil, in: .page) { if case .failure(let e) = $0 { NSLog("usage: \(e)") } }
             }
         }
+        claudeWindow.onText = { title, items in
+            DispatchQueue.main.async {
+                w.callAsyncJavaScript("claudeWindow(title, items)", arguments: ["title": title, "items": items ?? NSNull()], in: nil, in: .page) { if case .failure(let e) = $0 { NSLog("window: \(e)") } }
+            }
+        }
+        if UserDefaults.standard.bool(forKey: "cloudChats") { askToRead(); claudeWindow.start() }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: 0.25, leeway: .milliseconds(50))
         t.setEventHandler { [follower] in follower.tick() }
@@ -358,6 +442,7 @@ let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
 sub.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
 sub.addItem(withTitle: "Light Mode", action: #selector(App.toggleLight), keyEquivalent: "l")
 sub.addItem(withTitle: "Show Desktop App Chats", action: #selector(App.toggleDesktop), keyEquivalent: "")
+sub.addItem(withTitle: "Show Cloud Chats Open in the Claude App", action: #selector(App.toggleCloud), keyEquivalent: "")
 sub.addItem(withTitle: "Start at Login", action: #selector(App.toggleLogin), keyEquivalent: "")
 sub.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 sub.addItem(withTitle: "Quit The Eye Of Claude", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

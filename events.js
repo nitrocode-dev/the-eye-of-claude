@@ -44,10 +44,11 @@ function tiredness(limit, now) {
 
 // Should this chat or helper have an eye? `open` holds the ids of open chats, or is null if Claude Code does not say.
 function isAlive(s, now, open) {
+  if (s.screen) return true;                              // read off the Claude window, which says itself when it is gone
   if (!s.last) return false;
   const quiet = now - s.last, limit = s.helper && s.mood === 'wait' ? 1e3 : 9e5;   // a finished helper goes right away
   if (!open) return quiet < limit;
-  if (open.has(s.id)) { s.seen = true; return !s.helper || quiet < limit; }
+  if (open.has(s.id)) { s.seen = true; return s.helper ? quiet < limit : !s.desktop || quiet < 36e5; }   // the desktop app keeps a chat open long after you left it
   return !s.seen && quiet < Math.min(limit, 6e4);   // never listed: may be a kind of chat that is not, so go by activity
 }
 
@@ -104,4 +105,34 @@ function applyEvent(s, d) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit, isAlive, tiredness, isPlanning, working, helpersSay };
+// Which helper runs this command? The window does not say, so go by the words of its name. -1 unless one fits best.
+// Each helper works in its own folder, so `folders` remembers whose is whose once a name has matched.
+function ownerOf(command, names, folders = {}) {
+  const folder = command.match(/worktrees\/(agent-\w+)/)?.[1], words = command.toLowerCase().match(/[a-z]+/g) || [];
+  const hits = names.map(n => (n.toLowerCase().match(/[a-z]{3,}/g) || []).map(w => w.replace(/s$/, ''))
+    .filter(w => !/^(and|the|for|with|from|acros|look|scene|shot|test|play|game)$/.test(w) && words.some(x => x.startsWith(w))).length);
+  const best = Math.max(0, ...hits), i = best && hits.filter(h => h === best).length === 1 ? hits.indexOf(best) : -1;
+  const known = names.indexOf(folders[folder]);
+  if (known >= 0) return known;
+  if (folder && i >= 0) folders[folder] = names[i];
+  return i;
+}
+// A command from the window is one long line: give each step its own, without folder paths and set-up.
+const steps = c => lines('code', c.replace(/(?:~|\$\w+)?(?:\/[\w.@-]+)*\/([\w.@-]+)/g, '$1').split(/;+\s+|\s+&&\s+|\n/).map(t => t.trim()).filter(t => t && !/^(cd\s|(export\s+)?\w+=\S*$)/.test(t)).join('\n') || c);
+// What the Claude app's window shows, as [role, text] pairs, turned into the chat it has open. Null if that chat has its own log, or there is none.
+function readWindow(title, items, folders) {
+  const starts = /^(You said|Claude responded):/, first = items.findIndex(([role, t]) => role === 'AXHeading' && starts.test(t));
+  const find = re => { for (const [, t] of items) { const m = t.match(re); if (m) return m[1]; } };
+  if (first < 0 || find(/^Environment: (?!Cloud)(.+)/)) return null;
+  const end = items.findIndex(([role], i) => i > first && role === 'AXTextArea'), agents = /^(\d+) (?:sub)?agents? (?:working|running)$/i;
+  const text = items.slice(first, end < 0 ? undefined : end).filter(([role, t]) => role === 'AXStaticText' && t.trim().length > 2 && !starts.test(t) && !agents.test(t) && !/^\d+:\d\d( [AP]M)?$/.test(t));
+  const count = Math.min(+find(agents) || 0, 999), names = [...new Set(items.map(([, t]) => t.match(/^(.+), View transcript$/)?.[1]).filter(Boolean))].slice(0, count);
+  const from = items.findIndex(([role, t]) => role === 'AXGroup' && t === 'Background tasks'), commands = [];
+  if (from >= 0) for (const [role, t] of items.slice(from + 1)) {
+    if (role === 'AXGroup' || /^\d+ finished/.test(t)) break;
+    if (role !== 'AXButton' || /^(Background tasks|Reorder .*|Stop (all|this task)|Show (more|less)|.*, View transcript)$/.test(t)) continue;
+    const i = ownerOf(t, names, folders); if (i >= 0) commands[i] = t;   // the newest one wins
+  }
+  return { title: title.replace(/ [—-] Claude$/, ''), model: find(/^Model: (.+)/) || '', plan: /plan/i.test(find(/^Permission mode: (.+)/) || ''), count, names, commands, lines: text.flatMap(([, t]) => lines('code', t)) };
+}
+if (typeof module !== 'undefined') module.exports = { applyEvent, modelName, newerLimit, isAlive, tiredness, isPlanning, working, helpersSay, readWindow, ownerOf, steps };
